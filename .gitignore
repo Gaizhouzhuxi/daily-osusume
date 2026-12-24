@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Local SQLite database (runtime only; static hosting uses public/static-data/*.json)
+data/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.env
+.env.local

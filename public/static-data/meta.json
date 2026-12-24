@@ -1,0 +1,99 @@
+{
+  "today": "2026-12-25",
+  "genres": [
+    {
+      "id": "citypop",
+      "label": "City Pop",
+      "jp": "シティ・ポップ",
+      "accent": "#e8a87c",
+      "desc": "80s 东京都市浪漫、霓虹海风与放克律动"
+    },
+    {
+      "id": "j_rnb",
+      "label": "日系 R&B",
+      "jp": "ジャパニーズ R&B",
+      "accent": "#c87d98",
+      "desc": "丝滑节奏布鲁斯、都会灵魂与深夜松弛感"
+    },
+    {
+      "id": "j_jazz",
+      "label": "日系 Jazz",
+      "jp": "和ジャズ / Nu-Jazz",
+      "accent": "#d4a656",
+      "desc": "涩谷爵士喫茶、融合爵士与钢琴三重奏"
+    },
+    {
+      "id": "jpop",
+      "label": "优质 J-Pop",
+      "jp": "J-POP",
+      "accent": "#7ab8a8",
+      "desc": "精致编曲、东京当代流行与独立都市之声"
+    },
+    {
+      "id": "anisong",
+      "label": "动漫 Anisong",
+      "jp": "アニソン / ACG",
+      "accent": "#e06c75",
+      "desc": "高音乐性番剧主题曲、剧场版插曲与燃系名曲"
+    }
+  ],
+  "sources": [
+    {
+      "id": "apple",
+      "label": "Apple Music",
+      "short": "Apple",
+      "color": "#fc3c44"
+    },
+    {
+      "id": "netease",
+      "label": "网易云音乐",
+      "short": "网易云",
+      "color": "#e60026"
+    },
+    {
+      "id": "qq",
+      "label": "QQ 音乐",
+      "short": "QQ音乐",
+      "color": "#31c27c"
+    }
+  ],
+  "moods": [
+    "深夜微醺",
+    "都市兜风",
+    "雨夜漫步",
+    "午后咖啡",
+    "清晨通勤",
+    "燃系番剧",
+    "复古浪漫"
+  ],
+  "refresh_schedule": "08:00",
+  "archives": [
+    {
+      "date": "2026-12-25",
+      "title": "东京雨夜与微醺留声机",
+      "subtitle": "Rainy Tokyo Turntable",
+      "updated_at": "2026-12-25T00:35:09+08:00",
+      "ai_powered": false,
+      "track_count": 15,
+      "lead_cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/06/eb/b1/06ebb16a-7e31-5818-4be9-684cb57622dc/PA00204086_0_234544_jacket.jpg/600x600bb.jpg"
+    },
+    {
+      "date": "2026-12-24",
+      "title": "午夜涩谷的黑胶温度",
+      "subtitle": "Tokyo Late-Night Vinyl Session",
+      "updated_at": "2026-12-25T00:35:06+08:00",
+      "ai_powered": false,
+      "track_count": 15,
+      "lead_cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/cd/4e/ea/cd4eeac8-b592-e933-6b6b-f928afab15ae/mzi.rjmkypgd.jpg/600x600bb.jpg"
+    },
+    {
+      "date": "2026-12-23",
+      "title": "代官山唱片店今日推荐",
+      "subtitle": "Daikanyama Listening Bar Picks",
+      "updated_at": "2026-12-25T00:35:02+08:00",
+      "ai_powered": false,
+      "track_count": 15,
+      "lead_cover": "https://is1-ssl.mzstatic.com/image/thumb/Features/14/68/c9/dj.ttnxhilh.jpg/600x600bb.jpg"
+    }
+  ]
+}

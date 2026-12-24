@@ -1,0 +1,74 @@
+name: Daily J-Pop Update & GitHub Pages Deploy
+
+on:
+  # 每天北京时间 08:00（UTC 00:00）自动更新今日歌单并发布
+  schedule:
+    - cron: "0 0 * * *"
+  # 每次推送到 main 分支时自动同步发布站点
+  push:
+    branches:
+      - main
+  # 支持在 GitHub Actions 页面点击 "Run workflow" 手动立即更新
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-and-daily-update"
+  cancel-in-progress: false
+
+jobs:
+  update-playlist:
+    name: Fetch & Build Daily Playlist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate today's J-Pop playlist (Apple + Netease + QQ)
+        if: github.event_name != 'push'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 scripts/generate_static.py --force
+
+      - name: Commit updated playlist JSONs
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "tokyo-vinyl-bot"
+          git config user.email "tokyo-vinyl-bot@users.noreply.github.com"
+          git add public/static-data/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(daily): update $(TZ=Asia/Shanghai date +%Y-%m-%d) playlist"
+            git push
+          else
+            echo "No changes to commit."
+          fi
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload public directory as Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "public"
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: update-playlist
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
