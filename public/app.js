@@ -503,15 +503,37 @@
     }
   }
 
-  async function addPromptText(rawText) {
-    const text = String(rawText || "").trim();
-    if (!text) return;
-    const idx = state.prompts.findIndex((p) => p.text.toLowerCase() === text.toLowerCase());
-    if (idx !== -1) {
-      state.prompts[idx].enabled = true;
-    } else {
-      state.prompts.push({ text, enabled: true });
+  function resetLocalFilters() {
+    state.genre = "all";
+    state.source = "all";
+    state.mood = "all";
+    state.query = "";
+    if (els.genreChips) {
+      els.genreChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.genre === "all"));
     }
+    if (els.sourceChips) {
+      els.sourceChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.source === "all"));
+    }
+    if (els.moodChips) {
+      els.moodChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.mood === "all"));
+    }
+  }
+
+  async function addPromptText(rawText) {
+    const parts = String(rawText || "")
+      .split(/[，,、；;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!parts.length) return;
+    parts.forEach((text) => {
+      const idx = state.prompts.findIndex((p) => p.text.toLowerCase() === text.toLowerCase());
+      if (idx !== -1) {
+        state.prompts[idx].enabled = true;
+      } else {
+        state.prompts.push({ text, enabled: true });
+      }
+    });
+    resetLocalFilters();
     state.view = "custom";
     document.querySelectorAll(".view-tab").forEach((b) => b.classList.remove("active"));
     savePrompts();
@@ -536,6 +558,7 @@
       renderTracks();
       return;
     }
+    resetLocalFilters();
     state.view = "custom";
     document.querySelectorAll(".view-tab").forEach((b) => b.classList.remove("active"));
     renderPromptUI();
@@ -555,6 +578,7 @@
     }
     if (!window.TVD_PROMPTS) return;
 
+    resetLocalFilters();
     const reqId = ++state.customReqSeq;
     state.customLoading = true;
     setLoadingState(true, `正在全网根据「${active.join(" / ")}」定制 30 首…`);
@@ -572,8 +596,10 @@
       renderTracks();
       if (state.customTracks.length > 0) {
         showToast(`已为你全网定制 ${state.customTracks.length} 首推荐`);
+      } else if (res.networkFailed) {
+        showToast("连接 Apple 全网曲库超时，请检查网络后重试");
       } else {
-        showToast("全网未找到匹配曲目，换个词条试试");
+        showToast("全网未找到匹配曲目，试试更简短的词条");
       }
     } catch (err) {
       if (reqId !== state.customReqSeq) return;
@@ -1208,7 +1234,15 @@
     els.promptForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const val = els.promptInput.value.trim();
-      if (!val) return;
+      if (!val) {
+        if (getActivePromptTexts().length > 0) {
+          runPromptRecommendation(true);
+        } else {
+          showToast("请输入想听的曲风、艺人或关键词");
+          els.promptInput.focus();
+        }
+        return;
+      }
       els.promptInput.value = "";
       addPromptText(val);
     });

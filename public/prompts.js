@@ -118,11 +118,31 @@
     const raw = String(promptText || "").trim();
     const low = raw.toLowerCase();
 
-    // 1. 优先命中全网语义映射表（支持多区域组合）
+    // 1. 收集所有命中的语义映射（支持复合脑洞词，如「深夜 粤语老歌」「伤感 民谣」）
+    const collected = [];
+    const seenQ = new Set();
+    const pushQuery = (q) => {
+      const k = `${q.country}::${q.term.toLowerCase()}`;
+      if (!seenQ.has(k)) {
+        seenQ.add(k);
+        collected.push(q);
+      }
+    };
+
     for (const entry of GLOBAL_SYNONYMS) {
       if (entry.match.some((kw) => low === kw.toLowerCase() || (kw.length >= 2 && low.includes(kw.toLowerCase())))) {
-        return { raw, queries: entry.queries.slice(0, 3) };
+        // 每个命中主题取前 2 个代表查询，避免复合词条爆炸
+        entry.queries.slice(0, 2).forEach(pushQuery);
       }
+    }
+
+    if (collected.length > 0) {
+      // 如果原词较短且没被直接包含，也把原词加入一起搜，兼顾精准度与宽泛度
+      if (raw.length <= 12) {
+        const defaultCountry = KANA_RE.test(raw) ? "jp" : CJK_RE.test(raw) ? "tw" : "us";
+        pushQuery({ term: raw, country: defaultCountry });
+      }
+      return { raw, queries: collected.slice(0, 4) };
     }
 
     // 2. 未在词典中的自由脑海词条 -> 根据文字语种自动选择最优全网区域
@@ -133,7 +153,6 @@
       return { raw, queries: [{ term: raw, country: "us" }, { term: raw, country: "jp" }] };
     }
     if (CJK_RE.test(raw)) {
-      // 中文自由词条同时检索台区、港区与美区，覆盖华语/港乐/全网译名
       return {
         raw,
         queries: [
@@ -143,8 +162,25 @@
         ],
       };
     }
-    // 英文或其他拉丁语系自由词条直接查全球最全的 US 曲库
-    return { raw, queries: [{ term: raw, country: "us" }] };
+    return { raw, queries: [{ term: raw, country: "us" }, { term: raw, country: "tw" }] };
+  }
+
+  function buildFallbackQueries(raw) {
+    const tokens = String(raw || "")
+      .replace(/[，,、；;\/|+]+/g, " ")
+      .split(/\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2);
+    const out = [];
+    tokens.slice(0, 2).forEach((tk) => {
+      out.push({ term: tk, country: CJK_RE.test(tk) ? "tw" : "us" });
+    });
+    // 如果中文长句没有空格，截取前 2 字和后 2 字尝试宽泛匹配
+    if (out.length === 0 && CJK_RE.test(raw) && raw.length >= 4) {
+      out.push({ term: raw.slice(0, 2), country: "tw" });
+      out.push({ term: raw.slice(-2), country: "tw" });
+    }
+    return out;
   }
 
   function buildLinks(title, artist, appleUrl) {
@@ -235,53 +271,80 @@
 
     const plans = cleaned.map(buildSearchPlan);
     const perPromptBuckets = [];
+    let totalNetworkOk = 0;
+    let totalNetworkAttempted = 0;
+
+    const ingestResults = (bucketMap, results, country, rawLabel) => {
+      (results || []).forEach((r) => {
+        const title = String(r.trackName || "").trim();
+        const artist = String(r.artistName || "").trim();
+        if (!title || !artist) return;
+        if (NOISE_RE.test(title)) return;
+        const key = makeTrackKey(title, artist);
+        if (!key || key.endsWith("::") || bucketMap.has(key)) return;
+
+        const genreLabel = String(r.primaryGenreName || rawLabel || "Music").trim();
+        bucketMap.set(key, {
+          track_key: key,
+          title,
+          artist,
+          album: String(r.collectionName || "").trim(),
+          release_year: String(r.releaseDate || "").slice(0, 4),
+          genre: genreLabel,
+          genre_label: genreLabel,
+          genre_color: colorForGenreLabel(genreLabel),
+          sub_genres: [],
+          moods: [rawLabel],
+          sources: ["apple"],
+          source_ranks: { apple: { rank: 1, chart: `全网定制「${rawLabel}」` } },
+          resonance_score: 80,
+          cover_url: upgradeCover(r.artworkUrl100 || ""),
+          preview_url: r.previewUrl || "",
+          duration_ms: Number(r.trackTimeMillis || 0),
+          links: buildLinks(title, artist, r.trackViewUrl || ""),
+          review_text: `全网根据你的定制词条「${rawLabel}」实时推荐（${genreLabel}）。`,
+          arrangement_note: `${genreLabel} · ${country.toUpperCase()} 全网曲库`,
+          anime_title: "",
+          matched_prompt: rawLabel,
+        });
+      });
+    };
 
     const tasks = plans.map(async (plan) => {
       const bucketMap = new Map();
       const targetPerPrompt = Math.max(15, Math.ceil((MAX_RECOMMEND * 1.5) / plans.length));
       const perQueryLimit = Math.max(10, Math.ceil(targetPerPrompt / plan.queries.length));
 
+      totalNetworkAttempted += plan.queries.length;
       const responses = await Promise.allSettled(
         plan.queries.map((q) => searchItunes(q.term, q.country, perQueryLimit))
       );
 
       responses.forEach((res, qIdx) => {
-        if (res.status !== "fulfilled" || !res.value || !Array.isArray(res.value.results)) return;
-        const country = (plan.queries[qIdx] && plan.queries[qIdx].country) || "us";
-        res.value.results.forEach((r) => {
-          const title = String(r.trackName || "").trim();
-          const artist = String(r.artistName || "").trim();
-          if (!title || !artist) return;
-          if (NOISE_RE.test(title)) return;
-          const key = makeTrackKey(title, artist);
-          if (!key || key.endsWith("::") || bucketMap.has(key)) return;
-
-          const genreLabel = String(r.primaryGenreName || plan.raw || "Music").trim();
-          bucketMap.set(key, {
-            track_key: key,
-            title,
-            artist,
-            album: String(r.collectionName || "").trim(),
-            release_year: String(r.releaseDate || "").slice(0, 4),
-            genre: genreLabel,
-            genre_label: genreLabel,
-            genre_color: colorForGenreLabel(genreLabel),
-            sub_genres: [],
-            moods: [plan.raw],
-            sources: ["apple"],
-            source_ranks: { apple: { rank: 1, chart: `全网定制「${plan.raw}」` } },
-            resonance_score: 80,
-            cover_url: upgradeCover(r.artworkUrl100 || ""),
-            preview_url: r.previewUrl || "",
-            duration_ms: Number(r.trackTimeMillis || 0),
-            links: buildLinks(title, artist, r.trackViewUrl || ""),
-            review_text: `全网根据你的定制词条「${plan.raw}」实时推荐（${genreLabel}）。`,
-            arrangement_note: `${genreLabel} · ${country.toUpperCase()} 全网曲库`,
-            anime_title: "",
-            matched_prompt: plan.raw,
-          });
-        });
+        if (res.status === "fulfilled" && res.value && Array.isArray(res.value.results)) {
+          totalNetworkOk++;
+          const country = (plan.queries[qIdx] && plan.queries[qIdx].country) || "us";
+          ingestResults(bucketMap, res.value.results, country, plan.raw);
+        }
       });
+
+      // 第二轮宽泛拆词兜底：如果生僻词条第一轮命中少于 5 首，自动拆词补搜
+      if (bucketMap.size < 5) {
+        const fbQueries = buildFallbackQueries(plan.raw);
+        if (fbQueries.length) {
+          totalNetworkAttempted += fbQueries.length;
+          const fbRes = await Promise.allSettled(
+            fbQueries.map((q) => searchItunes(q.term, q.country, 18))
+          );
+          fbRes.forEach((res, qIdx) => {
+            if (res.status === "fulfilled" && res.value && Array.isArray(res.value.results)) {
+              totalNetworkOk++;
+              const country = (fbQueries[qIdx] && fbQueries[qIdx].country) || "us";
+              ingestResults(bucketMap, res.value.results, country, plan.raw);
+            }
+          });
+        }
+      }
 
       const list = Array.from(bucketMap.values());
       return saltShuffle ? shuffle(list) : list;
@@ -338,6 +401,7 @@
       tracks: finalTracks,
       matchedPrompts: cleaned,
       sourceCount: perPromptBuckets.reduce((acc, b) => acc + b.length, 0),
+      networkFailed: totalNetworkAttempted > 0 && totalNetworkOk === 0,
     };
   }
 
