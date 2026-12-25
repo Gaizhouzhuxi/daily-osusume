@@ -907,11 +907,11 @@ button {
 
 .track-row {
   display: grid;
-  grid-template-columns: 28px 60px minmax(0, 1.4fr) minmax(0, 1fr) auto;
-  gap: 14px;
+  grid-template-columns: 30px 72px minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 16px;
   align-items: center;
-  padding: 8px 14px;
-  border-radius: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
   cursor: pointer;
   transition: background 0.16s ease;
 }
@@ -933,13 +933,18 @@ button {
 
 .row-cover {
   position: relative;
-  width: 60px;
-  height: 60px;
-  border-radius: 9px;
+  width: 72px;
+  height: 72px;
+  border-radius: 11px;
   overflow: hidden;
   background: #1b1b20;
   padding: 0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: transform 0.2s ease;
+}
+
+.track-row:hover .row-cover {
+  transform: scale(1.04);
 }
 
 .row-cover img {
@@ -1643,7 +1648,12 @@ button {
     gap: 22px 16px;
   }
   .track-row {
-    grid-template-columns: 24px 54px minmax(0, 1fr) auto;
+    grid-template-columns: 26px 64px minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .row-cover {
+    width: 64px;
+    height: 64px;
   }
   .row-album {
     display: none;

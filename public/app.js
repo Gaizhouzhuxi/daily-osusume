@@ -4,7 +4,7 @@
 (function () {
   const FAV_STORAGE_KEY = "tvd_favorites_v1";
   const LISTENED_STORAGE_KEY = "tvd_listened_v1";
-  const LAYOUT_STORAGE_KEY = "tvd_layout_v1";
+  const LAYOUT_STORAGE_KEY = "tvd_layout_v2";
 
   const FALLBACK_COVER_SVG =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23202026'/%3E%3Ctext x='50' y='59' text-anchor='middle' fill='%23fa243c' font-size='32' font-family='sans-serif'%3E♪%3C/text%3E%3C/svg%3E";
@@ -26,7 +26,7 @@
     playlist: null,
     archives: [],
     view: "daily", // 'daily' | 'favorites'
-    layout: loadPlainStorage(LAYOUT_STORAGE_KEY, "grid"), // 'grid' | 'list'
+    layout: loadPlainStorage(LAYOUT_STORAGE_KEY, "list"), // 'list' | 'grid'
     genre: "all",
     source: "all", // 'all' | 'resonance' | 'apple' | 'netease' | 'qq'
     mood: "all",

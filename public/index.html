@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tokyo Vinyl Daily · 日系每日精选</title>
   <meta name="description" content="聚合 Apple Music、网易云音乐、QQ 音乐三端日系推荐，每日精选 15 首 City Pop、R&B、Jazz、J-Pop 与动漫歌曲。" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=2" />
 </head>
 <body>
   <!-- 动态专辑封面虚化背景层（Apple Music 风格） -->
@@ -107,8 +107,8 @@
           </button>
 
           <div class="layout-switch" role="group" aria-label="视图切换">
-            <button class="layout-btn active" data-layout="grid" type="button" title="大封面网格">⊞</button>
-            <button class="layout-btn" data-layout="list" type="button" title="紧凑列表">☰</button>
+            <button class="layout-btn active" data-layout="list" type="button" title="列表视图">☰</button>
+            <button class="layout-btn" data-layout="grid" type="button" title="大图视图">⊞</button>
           </div>
         </div>
       </div>
@@ -136,8 +136,8 @@
       </div>
     </section>
 
-    <!-- 专辑大封面展示区（默认网格 / 可切换列表） -->
-    <section class="track-grid" id="trackList" aria-live="polite"></section>
+    <!-- 专辑展示区（默认列表 / 可切换大图网格） -->
+    <section class="track-grid is-list" id="trackList" aria-live="polite"></section>
   </main>
 
   <!-- 底部悬浮磨砂播放条（Apple Music Dock） -->
@@ -259,7 +259,7 @@
   <!-- Toast 轻提示 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./poster.js"></script>
-  <script src="./app.js"></script>
+  <script src="./poster.js?v=2"></script>
+  <script src="./app.js?v=2"></script>
 </body>
 </html>
