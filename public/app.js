@@ -1,5 +1,5 @@
 /**
- * Tokyo Vinyl Daily · Apple Music 大封面极简交互核心（动静双模式自适应）
+ * Daily osusume · Apple Music 大封面极简交互核心（动静双模式自适应）
  */
 (function () {
   const FAV_STORAGE_KEY = "tvd_favorites_v1";
@@ -1202,8 +1202,8 @@
     const tracks = getActiveSourceTracks();
     const header =
       state.view === "favorites"
-        ? `# Tokyo Vinyl Daily · 收藏 (${tracks.length} 首)\n\n`
-        : `# ${pl ? pl.title : "Tokyo Vinyl Daily"} (${state.currentDate})\n\n`;
+        ? `# Daily osusume · 收藏 (${tracks.length} 首)\n\n`
+        : `# ${pl ? pl.title : "Daily osusume"} (${state.currentDate})\n\n`;
     const body = tracks
       .map((t, i) => {
         const g = getGenreMeta(t.genre).label;
@@ -1244,7 +1244,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `tokyo-vinyl-daily-${state.currentDate || "playlist"}.csv`;
+    a.download = `daily-osusume-${state.currentDate || "playlist"}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     showToast("CSV 已下载");
@@ -1608,7 +1608,7 @@
         const dataUrl = els.posterCanvas.toDataURL("image/png");
         const a = document.createElement("a");
         a.href = dataUrl;
-        a.download = `tokyo-vinyl-daily-${state.currentDate || "poster"}.png`;
+        a.download = `daily-osusume-${state.currentDate || "poster"}.png`;
         a.click();
         showToast("PNG 海报已下载");
       } catch (err) {

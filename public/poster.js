@@ -1,5 +1,5 @@
 /**
- * TOKYO VINYL DAILY · 纯前端 Canvas 1080x1680 高清杂志分享海报生成器
+ * Daily osusume · 纯前端 Canvas 1080x1680 高清杂志分享海报生成器
  */
 (function () {
   const GENRE_COLORS = {
@@ -123,7 +123,7 @@
     // 顶部报头
     ctx.fillStyle = accent;
     ctx.font = '700 22px "SF Mono", Menlo, monospace';
-    ctx.fillText("TOKYO VINYL DAILY", 74, 98);
+    ctx.fillText("DAILY OSUSUME", 74, 98);
 
     ctx.textAlign = "right";
     ctx.fillStyle = "rgba(243, 236, 224, 0.72)";
@@ -146,7 +146,7 @@
 
     ctx.fillStyle = accent;
     ctx.font = '600 18px "SF Mono", Menlo, monospace';
-    ctx.fillText((playlist.subtitle || "TOKYO LATE-NIGHT VINYL").toUpperCase(), 74, nextY + 8);
+    ctx.fillText((playlist.subtitle || "DAILY OSUSUME SELECTION").toUpperCase(), 74, nextY + 8);
 
     ctx.fillStyle = "rgba(243, 236, 224, 0.78)";
     ctx.font = '400 22px -apple-system, "PingFang SC", sans-serif';
