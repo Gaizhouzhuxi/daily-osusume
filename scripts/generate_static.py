@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 静态化导出脚本（用于 GitHub Pages / Cloudflare Pages / Vercel 零服务器托管）：
-1. 按北京时间 (UTC+8) 采集并生成当日 15 首日系五大流派推荐歌单
+1. 按北京时间 (UTC+8) 采集并生成当日 30 首日系五大流派推荐歌单
 2. 支持 --backfill N 一次补齐最近 N 天归档
 3. 扫描 public/static-data/YYYY-MM-DD.json 完整保留历期归档，输出 meta.json / latest.json / pool.json
 """

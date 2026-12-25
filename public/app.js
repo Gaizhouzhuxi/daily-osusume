@@ -5,6 +5,8 @@
   const FAV_STORAGE_KEY = "tvd_favorites_v1";
   const LISTENED_STORAGE_KEY = "tvd_listened_v1";
   const LAYOUT_STORAGE_KEY = "tvd_layout_v2";
+  const PROMPTS_STORAGE_KEY = "tvd_prompts_v1";
+  const DAILY_TARGET_COUNT = 30;
 
   const FALLBACK_COVER_SVG =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23202026'/%3E%3Ctext x='50' y='59' text-anchor='middle' fill='%23fa243c' font-size='32' font-family='sans-serif'%3E♪%3C/text%3E%3C/svg%3E";
@@ -33,6 +35,10 @@
     query: "",
     favorites: loadJsonStorage(FAV_STORAGE_KEY, {}),
     listened: loadJsonStorage(LISTENED_STORAGE_KEY, {}),
+    prompts: loadJsonStorage(PROMPTS_STORAGE_KEY, []), // [{ text, enabled }]
+    customTracks: [],
+    customLoading: false,
+    customReqSeq: 0,
     queue: [],
     playingKey: null,
     isPlaying: false,
@@ -67,7 +73,17 @@
     datePickerInline: $("datePickerInline"),
 
     dailyCountBadge: $("dailyCountBadge"),
+    promptCountBadge: $("promptCountBadge"),
     favCountBadge: $("favCountBadge"),
+    promptPanel: $("promptPanel"),
+    promptForm: $("promptForm"),
+    promptInput: $("promptInput"),
+    btnAddPrompt: $("btnAddPrompt"),
+    btnGeneratePrompts: $("btnGeneratePrompts"),
+    promptActiveRow: $("promptActiveRow"),
+    activePromptTags: $("activePromptTags"),
+    btnClearPrompts: $("btnClearPrompts"),
+    suggestedPromptChips: $("suggestedPromptChips"),
     searchInput: $("searchInput"),
     genreChips: $("genreChips"),
     sourceChips: $("sourceChips"),
@@ -246,6 +262,7 @@
     applyLayoutClass();
     bindEvents();
     updateFavBadge();
+    renderPromptUI();
 
     try {
       const meta = await apiFetch("./api/meta");
@@ -359,7 +376,7 @@
   function buildStaticRoamPlaylist() {
     const basePool = state.pool.length >= 15 ? state.pool : (state.playlist && state.playlist.tracks) || [];
     if (!basePool.length) return;
-    const quotas = { citypop: 4, j_rnb: 3, j_jazz: 2, jpop: 3, anisong: 3 };
+    const quotas = { citypop: 8, j_rnb: 6, j_jazz: 4, jpop: 6, anisong: 6 };
     const picked = [];
     const usedKeys = new Set();
     const usedArtists = new Set();
@@ -379,7 +396,7 @@
     });
 
     for (const t of shuffleArray(basePool)) {
-      if (picked.length >= 15) break;
+      if (picked.length >= DAILY_TARGET_COUNT) break;
       if (usedKeys.has(t.track_key)) continue;
       picked.push(t);
       usedKeys.add(t.track_key);
@@ -395,11 +412,15 @@
     };
     renderHero();
     renderTracks();
-    showToast("已随机切换 15 首精选");
+    showToast(`已随机切换 ${finalTracks.length} 首精选`);
   }
 
   async function refreshCurrentPlaylist() {
     if (state.loading) return;
+    if (state.view === "custom") {
+      await runPromptRecommendation(true);
+      return;
+    }
     if (state.staticMode) {
       buildStaticRoamPlaylist();
       return;
@@ -415,7 +436,7 @@
       renderHero();
       renderTracks();
       loadArchives();
-      showToast("已更新今日 15 首精选");
+      showToast(`已更新今日 ${(data.tracks || []).length} 首精选`);
     } catch (err) {
       showToast("刷新失败：" + err.message);
       renderTracks();
@@ -435,9 +456,136 @@
     }
   }
 
+  function getActivePromptTexts() {
+    return (state.prompts || []).filter((p) => p.enabled !== false).map((p) => p.text);
+  }
+
+  function savePrompts() {
+    saveJsonStorage(PROMPTS_STORAGE_KEY, state.prompts);
+  }
+
+  function renderPromptUI() {
+    const activeTexts = getActivePromptTexts();
+    if (els.promptCountBadge) {
+      els.promptCountBadge.textContent = String(activeTexts.length);
+    }
+    if (els.promptPanel) {
+      els.promptPanel.hidden = state.view !== "custom";
+    }
+    if (els.promptActiveRow) {
+      els.promptActiveRow.hidden = state.prompts.length === 0;
+    }
+    if (els.activePromptTags) {
+      els.activePromptTags.innerHTML = state.prompts
+        .map(
+          (p, i) => `
+          <span class="prompt-pill ${p.enabled === false ? "is-muted" : ""}">
+            <button class="prompt-pill-toggle" data-prompt-toggle="${i}" type="button" title="${p.enabled === false ? "点击启用" : "点击停用"}">${escapeHtml(p.text)}</button>
+            <button class="prompt-pill-remove" data-prompt-remove="${i}" type="button" title="移除">×</button>
+          </span>`
+        )
+        .join("");
+    }
+    if (els.suggestedPromptChips && window.TVD_PROMPTS) {
+      const addedSet = new Set(state.prompts.map((p) => p.text.toLowerCase()));
+      els.suggestedPromptChips.innerHTML = window.TVD_PROMPTS.SUGGESTED_PROMPTS.map(
+        (label) => `
+        <button class="chip chip-suggest ${addedSet.has(label.toLowerCase()) ? "is-added" : ""}" data-suggest-prompt="${escapeHtml(label)}" type="button">
+          ${addedSet.has(label.toLowerCase()) ? "✓ " : "+ "}${escapeHtml(label)}
+        </button>`
+      ).join("");
+    }
+  }
+
+  async function addPromptText(rawText) {
+    const text = String(rawText || "").trim();
+    if (!text) return;
+    const existing = state.prompts.find((p) => p.text.toLowerCase() === text.toLowerCase());
+    if (existing) {
+      existing.enabled = true;
+    } else {
+      state.prompts.push({ text, enabled: true });
+    }
+    savePrompts();
+    renderPromptUI();
+    await runPromptRecommendation(false);
+  }
+
+  async function runPromptRecommendation(shuffleMode) {
+    const active = getActivePromptTexts();
+    if (!active.length) {
+      state.customTracks = [];
+      renderHero();
+      renderTracks();
+      return;
+    }
+    if (!window.TVD_PROMPTS) return;
+
+    const reqId = ++state.customReqSeq;
+    state.customLoading = true;
+    setLoadingState(true, `正在根据「${active.join(" / ")}」匹配专属 30 首…`);
+    try {
+      const localPool =
+        state.pool && state.pool.length
+          ? state.pool
+          : (state.playlist && state.playlist.tracks) || [];
+      const res = await window.TVD_PROMPTS.recommendByPrompts(active, localPool, {
+        shuffle: Boolean(shuffleMode),
+      });
+      if (reqId !== state.customReqSeq) return;
+      state.customTracks = res.tracks || [];
+      renderHero();
+      renderTracks();
+      if (state.customTracks.length > 0) {
+        showToast(`已为你推荐 ${state.customTracks.length} 首偏好曲目`);
+      } else {
+        showToast("未找到匹配曲目，换个关键词试试");
+      }
+    } catch (err) {
+      if (reqId !== state.customReqSeq) return;
+      showToast("推荐失败：" + err.message);
+      renderTracks();
+    } finally {
+      if (reqId === state.customReqSeq) {
+        state.customLoading = false;
+        setLoadingState(false);
+      }
+    }
+  }
+
   function renderHero() {
     const pl = state.playlist;
     if (!pl) return;
+
+    const isCustom = state.view === "custom";
+    const activePrompts = getActivePromptTexts();
+
+    if (isCustom) {
+      const tracks = state.customTracks || [];
+      els.issueDateTag.textContent = "CUSTOM MIX";
+      els.heroSubMeta.textContent = `${tracks.length} 首 · ${activePrompts.length} 个偏好词`;
+      els.playlistTitle.textContent = activePrompts.length
+        ? activePrompts.slice(0, 3).join(" × ") + (activePrompts.length > 3 ? " 等" : "")
+        : "定制你的日系口味";
+      els.dailyCountBadge.textContent = String((pl.tracks || []).length);
+
+      const lead =
+        (state.playingKey && findTrackByKey(state.playingKey)) ||
+        tracks.find((t) => t.cover_url) ||
+        (pl.tracks || []).find((t) => t.cover_url);
+      if (lead) {
+        if (lead.cover_url) {
+          els.heroCoverImg.src = lead.cover_url;
+          setAmbientCover(lead.cover_url);
+        }
+        els.heroFeaturedLine.textContent = tracks.length
+          ? `${lead.title} — ${lead.artist}`
+          : "在下方输入艺人、曲风、动漫或心情，立即生成专属歌单";
+      }
+      els.heroCoverBtn.classList.toggle("is-playing", Boolean(state.playingKey && state.isPlaying));
+      els.heroPlayBadge.textContent = state.playingKey && state.isPlaying ? "❚❚" : "▶";
+      return;
+    }
 
     const tracks = pl.tracks || [];
     const st = pl.source_stats || {};
@@ -471,6 +619,9 @@
   function getActiveSourceTracks() {
     if (state.view === "favorites") {
       return Object.values(state.favorites).sort((a, b) => (b._savedAt || 0) - (a._savedAt || 0));
+    }
+    if (state.view === "custom") {
+      return state.customTracks || [];
     }
     return (state.playlist && state.playlist.tracks) || [];
   }
@@ -517,6 +668,8 @@
           ${
             state.view === "favorites" && allTracks.length === 0
               ? "还没有收藏歌曲，点击封面上的 ♡ 即可收藏"
+              : state.view === "custom" && getActivePromptTexts().length === 0
+              ? "在上方输入喜欢的艺人、曲风、动漫或心情提示词，马上生成 30 首专属推荐"
               : "没有匹配的曲目"
           }
         </div>
@@ -599,7 +752,9 @@
           ${coverHtml}
         </button>
         <div class="row-main">
-          <div class="row-title">${escapeHtml(track.title)}</div>
+          <div class="row-title">
+            ${escapeHtml(track.title)}${track.matched_prompt && state.view === "custom" ? `<span class="row-prompt-tag">${escapeHtml(track.matched_prompt)}</span>` : ""}
+          </div>
           <div class="row-artist">
             <span class="genre-dot" style="background:${gMeta.accent};display:inline-block;margin-right:5px;vertical-align:middle"></span>${escapeHtml(track.artist)}
           </div>
@@ -620,6 +775,8 @@
   function findTrackByKey(key) {
     const inQueue = state.queue.find((t) => t.track_key === key);
     if (inQueue) return inQueue;
+    const inCustom = (state.customTracks || []).find((t) => t.track_key === key);
+    if (inCustom) return inCustom;
     const inDaily = ((state.playlist && state.playlist.tracks) || []).find((t) => t.track_key === key);
     if (inDaily) return inDaily;
     return state.favorites[key] || null;
@@ -845,7 +1002,17 @@
   async function openPosterModal(open) {
     els.posterBackdrop.hidden = !open;
     if (open && state.playlist) {
-      await window.renderSharePoster(els.posterCanvas, state.playlist, state.posterTheme, {
+      const posterPlaylist =
+        state.view === "custom" && state.customTracks.length
+          ? {
+              ...state.playlist,
+              title: getActivePromptTexts().slice(0, 3).join(" × ") || "定制日系歌单",
+              subtitle: "CUSTOM PROMPT MIX",
+              editorial_note: `偏好提示词：${getActivePromptTexts().join(" / ")}`,
+              tracks: state.customTracks,
+            }
+          : state.playlist;
+      await window.renderSharePoster(els.posterCanvas, posterPlaylist, state.posterTheme, {
         staticMode: state.staticMode,
       });
     }
@@ -964,6 +1131,7 @@
     els.brandHome.addEventListener("click", () => {
       state.view = "daily";
       document.querySelectorAll(".view-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === "daily"));
+      renderPromptUI();
       if (state.today) loadPlaylist(state.today, true);
       else renderTracks();
     });
@@ -993,8 +1161,68 @@
       btn.addEventListener("click", () => {
         state.view = btn.dataset.view;
         document.querySelectorAll(".view-tab").forEach((b) => b.classList.toggle("active", b === btn));
+        renderPromptUI();
+        renderHero();
         renderTracks();
+        if (state.view === "custom" && getActivePromptTexts().length > 0 && state.customTracks.length === 0) {
+          runPromptRecommendation(false);
+        }
       });
+    });
+
+    // 自定义提示词交互
+    els.promptForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = els.promptInput.value.trim();
+      if (!val) return;
+      els.promptInput.value = "";
+      addPromptText(val);
+    });
+
+    els.btnGeneratePrompts.addEventListener("click", () => {
+      if (!getActivePromptTexts().length) {
+        showToast("先添加至少一个提示词吧");
+        return;
+      }
+      runPromptRecommendation(true);
+    });
+
+    els.btnClearPrompts.addEventListener("click", () => {
+      state.prompts = [];
+      state.customTracks = [];
+      savePrompts();
+      renderPromptUI();
+      renderHero();
+      renderTracks();
+      showToast("已清空偏好提示词");
+    });
+
+    els.activePromptTags.addEventListener("click", (e) => {
+      const toggleBtn = e.target.closest("[data-prompt-toggle]");
+      if (toggleBtn) {
+        const idx = Number(toggleBtn.dataset.promptToggle);
+        if (state.prompts[idx]) {
+          state.prompts[idx].enabled = state.prompts[idx].enabled === false;
+          savePrompts();
+          renderPromptUI();
+          runPromptRecommendation(false);
+        }
+        return;
+      }
+      const removeBtn = e.target.closest("[data-prompt-remove]");
+      if (removeBtn) {
+        const idx = Number(removeBtn.dataset.promptRemove);
+        state.prompts.splice(idx, 1);
+        savePrompts();
+        renderPromptUI();
+        runPromptRecommendation(false);
+      }
+    });
+
+    els.suggestedPromptChips.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-suggest-prompt]");
+      if (!chip) return;
+      addPromptText(chip.dataset.suggestPrompt);
     });
 
     document.querySelectorAll(".layout-btn").forEach((btn) => {

@@ -210,10 +210,18 @@
     ctx.stroke();
 
     // 曲目清单头
+    const tracksCount = tracks.length;
+    const isTwoCol = tracksCount > 15;
+    const displayTracks = tracks.slice(0, 30);
+
     const listTop = 432;
     ctx.fillStyle = "rgba(243, 236, 224, 0.5)";
     ctx.font = '600 17px "SF Mono", Menlo, monospace';
-    ctx.fillText("SIDE A / B · TODAY'S 15 TRACKS", 74, listTop);
+    ctx.fillText(
+      `SIDE A / B · ${displayTracks.length} TRACKS`,
+      74,
+      listTop
+    );
 
     ctx.strokeStyle = "rgba(243, 236, 224, 0.14)";
     ctx.beginPath();
@@ -221,56 +229,88 @@
     ctx.lineTo(W - 74, listTop + 16);
     ctx.stroke();
 
-    // 绘制 15 首曲目清单
+    // 绘制曲目清单（超过 15 首自动启用双栏排版，清晰呈现完整 30 首）
     const rowStart = listTop + 56;
-    const rowGap = 72;
-    const displayTracks = tracks.slice(0, 15);
+    const rowGap = 70;
 
-    displayTracks.forEach((t, idx) => {
-      const y = rowStart + idx * rowGap;
-      const gColor = GENRE_COLORS[t.genre] || accent;
-      const gLabel = GENRE_LABELS[t.genre] || "J-POP";
+    if (isTwoCol) {
+      const colW = 450;
+      const colXs = [74, 556];
+      displayTracks.forEach((t, idx) => {
+        const col = idx < 15 ? 0 : 1;
+        const row = idx < 15 ? idx : idx - 15;
+        const x = colXs[col];
+        const y = rowStart + row * rowGap;
+        const gColor = GENRE_COLORS[t.genre] || accent;
 
-      // 序号
-      ctx.fillStyle = accent;
-      ctx.font = '600 20px "SF Mono", Menlo, monospace';
-      ctx.fillText(String(idx + 1).padStart(2, "0"), 74, y);
+        ctx.fillStyle = accent;
+        ctx.font = '600 16px "SF Mono", Menlo, monospace';
+        ctx.fillText(String(idx + 1).padStart(2, "0"), x, y);
 
-      // 流派竖色条
-      ctx.fillStyle = gColor;
-      ctx.fillRect(118, y - 22, 4, 34);
+        ctx.fillStyle = gColor;
+        ctx.fillRect(x + 32, y - 18, 3, 28);
 
-      // 歌名
-      ctx.fillStyle = "#f5eee3";
-      ctx.font = '600 24px -apple-system, "PingFang SC", sans-serif';
-      const titleLine = truncateText(ctx, t.title || "", 565);
-      ctx.fillText(titleLine, 138, y - 3);
+        ctx.fillStyle = "#f5eee3";
+        ctx.font = '600 20px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillText(truncateText(ctx, t.title || "", colW - 60), x + 46, y - 2);
 
-      // 艺人 + 番剧/共振注记
-      const subParts = [t.artist || ""];
-      if (t.anime_title) subParts.push(t.anime_title);
-      if ((t.sources || []).length >= 2) subParts.push("✦ 多平台共振");
-      ctx.fillStyle = "rgba(243, 236, 224, 0.62)";
-      ctx.font = '400 18px -apple-system, "PingFang SC", sans-serif';
-      ctx.fillText(truncateText(ctx, subParts.join(" · "), 580), 138, y + 23);
+        const subParts = [t.artist || ""];
+        if (t.anime_title) subParts.push(t.anime_title);
+        else if (GENRE_LABELS[t.genre]) subParts.push(GENRE_LABELS[t.genre]);
+        ctx.fillStyle = "rgba(243, 236, 224, 0.58)";
+        ctx.font = '400 15px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillText(truncateText(ctx, subParts.join(" · "), colW - 60), x + 46, y + 20);
 
-      // 右侧流派徽章
-      ctx.textAlign = "right";
-      ctx.fillStyle = gColor;
-      ctx.font = '600 15px "SF Mono", Menlo, monospace';
-      ctx.fillText(gLabel, W - 74, y + 2);
-      ctx.textAlign = "left";
+        if (row < 14) {
+          ctx.strokeStyle = "rgba(243, 236, 224, 0.055)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, y + 36);
+          ctx.lineTo(x + colW - 14, y + 36);
+          ctx.stroke();
+        }
+      });
+    } else {
+      displayTracks.forEach((t, idx) => {
+        const y = rowStart + idx * 72;
+        const gColor = GENRE_COLORS[t.genre] || accent;
+        const gLabel = GENRE_LABELS[t.genre] || "J-POP";
 
-      // 行间微弱分割线
-      if (idx < displayTracks.length - 1) {
-        ctx.strokeStyle = "rgba(243, 236, 224, 0.065)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(74, y + 40);
-        ctx.lineTo(W - 74, y + 40);
-        ctx.stroke();
-      }
-    });
+        ctx.fillStyle = accent;
+        ctx.font = '600 20px "SF Mono", Menlo, monospace';
+        ctx.fillText(String(idx + 1).padStart(2, "0"), 74, y);
+
+        ctx.fillStyle = gColor;
+        ctx.fillRect(118, y - 22, 4, 34);
+
+        ctx.fillStyle = "#f5eee3";
+        ctx.font = '600 24px -apple-system, "PingFang SC", sans-serif';
+        const titleLine = truncateText(ctx, t.title || "", 565);
+        ctx.fillText(titleLine, 138, y - 3);
+
+        const subParts = [t.artist || ""];
+        if (t.anime_title) subParts.push(t.anime_title);
+        if ((t.sources || []).length >= 2) subParts.push("✦ 多平台共振");
+        ctx.fillStyle = "rgba(243, 236, 224, 0.62)";
+        ctx.font = '400 18px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillText(truncateText(ctx, subParts.join(" · "), 580), 138, y + 23);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = gColor;
+        ctx.font = '600 15px "SF Mono", Menlo, monospace';
+        ctx.fillText(gLabel, W - 74, y + 2);
+        ctx.textAlign = "left";
+
+        if (idx < displayTracks.length - 1) {
+          ctx.strokeStyle = "rgba(243, 236, 224, 0.065)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(74, y + 40);
+          ctx.lineTo(W - 74, y + 40);
+          ctx.stroke();
+        }
+      });
+    }
 
     // 底部三平台落款
     const footerY = H - 96;

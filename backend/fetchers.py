@@ -48,14 +48,14 @@ def _upgrade_itunes_cover(url: str) -> str:
 
 
 def _select_daily_seed_artists(rng: random.Random) -> List[Tuple[str, str]]:
-    """按当日确定性随机种子，从五大流派各抽取数位代表艺人做三端跨平台检索。"""
+    """按当日确定性随机种子，从五大流派各抽取代表艺人做三端跨平台检索（支撑每日 30 首）。"""
     picked: List[Tuple[str, str]] = []
     counts = {
-        "citypop": 4,
-        "j_rnb": 3,
-        "j_jazz": 3,
-        "jpop": 3,
-        "anisong": 3,
+        "citypop": 9,
+        "j_rnb": 7,
+        "j_jazz": 5,
+        "jpop": 7,
+        "anisong": 7,
     }
     for genre, count in counts.items():
         pool = list(GENRE_SEEDS[genre])
@@ -67,7 +67,7 @@ def _select_daily_seed_artists(rng: random.Random) -> List[Tuple[str, str]]:
 
 def _fetch_itunes_rss() -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
-    url = "https://itunes.apple.com/jp/rss/topsongs/limit=40/json"
+    url = "https://itunes.apple.com/jp/rss/topsongs/limit=50/json"
     data = _http_get_json(url)
     entries = data.get("feed", {}).get("entry", [])
     for idx, e in enumerate(entries, start=1):
@@ -173,7 +173,7 @@ def _fetch_netease_playlist(playlist_id: int, chart_name: str, hint_genre: str =
     data = _http_get_json(url, headers={"Referer": "https://music.163.com/"})
     tracks = data.get("playlist", {}).get("tracks", []) or []
     out: List[Dict[str, Any]] = []
-    for idx, t in enumerate(tracks[:35], start=1):
+    for idx, t in enumerate(tracks[:50], start=1):
         title = (t.get("name") or "").strip()
         artists = t.get("ar") or []
         artist = " / ".join(a.get("name", "").strip() for a in artists[:2] if a.get("name"))
@@ -259,7 +259,7 @@ def fetch_netease_music(seed_artists: List[Tuple[str, str]]) -> Tuple[List[Dict[
             pool.submit(_fetch_netease_playlist, 71385702, "网易云ACG音乐榜", "anisong"),
         ]
         # 抽样检索流派代表音乐人，形成真正的三平台交叉共振
-        for artist_name, genre_hint in seed_artists[:12]:
+        for artist_name, genre_hint in seed_artists[:22]:
             futures.append(pool.submit(_fetch_netease_artist, artist_name, genre_hint))
         for fut in as_completed(futures):
             try:
@@ -286,12 +286,12 @@ def fetch_qq_music() -> Tuple[List[Dict[str, Any]], bool]:
         "jp_chart": {
             "module": "musicToplist.ToplistInfoServer",
             "method": "GetDetail",
-            "param": {"topId": 17, "offset": 0, "num": 35, "period": ""},
+            "param": {"topId": 17, "offset": 0, "num": 50, "period": ""},
         },
         "anime_chart": {
             "module": "musicToplist.ToplistInfoServer",
             "method": "GetDetail",
-            "param": {"topId": 72, "offset": 0, "num": 35, "period": ""},
+            "param": {"topId": 72, "offset": 0, "num": 50, "period": ""},
         },
     }
     try:
@@ -378,7 +378,7 @@ def enrich_selected_tracks(tracks: List[Dict[str, Any]]) -> None:
     targets = [t for t in tracks if not t.get("preview_url") or not t.get("cover_url")]
     if not targets:
         return
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=8) as pool:
         future_map = {
             pool.submit(_lookup_itunes_single, t["title"], t["artist"]): t for t in targets
         }

@@ -1,5 +1,5 @@
 """
-跨平台标准化去重、日系五大流派分类打分与每日 15 首精选编排引擎。
+跨平台标准化去重、日系五大流派分类打分与每日 30 首精选编排引擎。
 """
 
 import hashlib
@@ -282,12 +282,13 @@ def _score_track(rec: Dict[str, Any], rng: random.Random) -> float:
 
 
 def _interleave_radio_flow(selected_by_genre: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
-    """按深夜东京电台听感曲线交替排布五大流派，而非呆板分段堆砌。"""
-    pattern = [
+    """按深夜东京电台听感曲线交替排布五大流派，而非呆板分段堆砌（30 首双段曲线）。"""
+    single_wave = [
         "citypop", "j_rnb", "jpop", "anisong", "j_jazz",
         "citypop", "j_rnb", "anisong", "jpop", "citypop",
         "j_jazz", "j_rnb", "anisong", "jpop", "citypop",
     ]
+    pattern = single_wave * 2
     queues = {g: list(lst) for g, lst in selected_by_genre.items()}
     ordered: List[Dict[str, Any]] = []
     for g in pattern:
@@ -327,7 +328,7 @@ def _build_fallback_candidates() -> List[Dict[str, Any]]:
 
 def generate_daily_playlist(date_str: Optional[str] = None, salt: str = "") -> Dict[str, Any]:
     """
-    核心入口：并行采集 Apple Music / 网易云 / QQ 音乐 -> 合并共振 -> 五大流派精选 15 首
+    核心入口：并行采集 Apple Music / 网易云 / QQ 音乐 -> 合并共振 -> 五大流派精选 30 首
     -> iTunes 试听/封面补全 -> AI 或高品味规则生成乐评 -> 持久化 SQLite。
     """
     started = time.time()
@@ -374,7 +375,7 @@ def generate_daily_playlist(date_str: Optional[str] = None, salt: str = "") -> D
             used_artists.add(artist_key)
             used_keys.add(c["track_key"])
 
-    # 如果个别流派不够配额，先从兜底库补对应流派，再从全体高分候补补足到 15 首
+    # 如果个别流派不够配额，先从兜底库补对应流派，再从同流派候补补足
     fb_pool = _build_fallback_candidates()
     for genre, quota in GENRE_QUOTAS.items():
         if len(selected_by_genre[genre]) < quota:
@@ -392,7 +393,16 @@ def generate_daily_playlist(date_str: Optional[str] = None, salt: str = "") -> D
 
     ordered = _interleave_radio_flow(selected_by_genre)
 
-    # 补满 15 首（防止极端重复）
+    # 补满 30 首（优先不重复艺人，若不足再允许同一艺人第 2 首）
+    if len(ordered) < DAILY_TOTAL:
+        for c in candidates:
+            if len(ordered) >= DAILY_TOTAL:
+                break
+            if c["track_key"] in used_keys or c["artist"].lower() in used_artists:
+                continue
+            ordered.append(c)
+            used_artists.add(c["artist"].lower())
+            used_keys.add(c["track_key"])
     if len(ordered) < DAILY_TOTAL:
         for c in candidates:
             if len(ordered) >= DAILY_TOTAL:

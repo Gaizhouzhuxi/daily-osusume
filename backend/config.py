@@ -9,14 +9,14 @@ DB_PATH = DATA_DIR / "jpop_daily.db"
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8787"))
 
-# 每日推荐歌曲总数及五大流派配比（总计 15 首）
-DAILY_TOTAL = 15
+# 每日推荐歌曲总数及五大流派配比（总计 30 首）
+DAILY_TOTAL = 30
 GENRE_QUOTAS = {
-    "citypop": 4,   # City Pop (~27%)
-    "j_rnb": 3,     # 日系 R&B (20%)
-    "j_jazz": 2,    # 日系 Jazz (~13%)
-    "jpop": 3,      # 优质 J-Pop (20%)
-    "anisong": 3,   # 日本动漫 Anisong (20%)
+    "citypop": 8,   # City Pop (~27%)
+    "j_rnb": 6,     # 日系 R&B (20%)
+    "j_jazz": 4,    # 日系 Jazz (~13%)
+    "jpop": 6,      # 优质 J-Pop (20%)
+    "anisong": 6,   # 日本动漫 Anisong (20%)
 }
 
 GENRE_META = {
