@@ -73,9 +73,7 @@
     datePickerInline: $("datePickerInline"),
 
     dailyCountBadge: $("dailyCountBadge"),
-    promptCountBadge: $("promptCountBadge"),
     favCountBadge: $("favCountBadge"),
-    promptPanel: $("promptPanel"),
     promptForm: $("promptForm"),
     promptInput: $("promptInput"),
     btnAddPrompt: $("btnAddPrompt"),
@@ -84,7 +82,9 @@
     activePromptTags: $("activePromptTags"),
     btnClearPrompts: $("btnClearPrompts"),
     suggestedPromptChips: $("suggestedPromptChips"),
-    searchInput: $("searchInput"),
+    btnToggleGenrePicker: $("btnToggleGenrePicker"),
+    genrePickerPanel: $("genrePickerPanel"),
+    customActiveDot: $("customActiveDot"),
     genreChips: $("genreChips"),
     sourceChips: $("sourceChips"),
     moodChips: $("moodChips"),
@@ -201,15 +201,16 @@
     return `${yy}-${mm}-${dd}`;
   }
 
-  function getGenreMeta(genreId) {
+  function getGenreMeta(genreId, track) {
     const list = (state.meta && state.meta.genres) || [];
-    return (
-      list.find((g) => g.id === genreId) || {
-        id: genreId,
-        label: SHORT_GENRE_LABELS[genreId] || genreId,
-        accent: "#fa243c",
-      }
-    );
+    const found = list.find((g) => g.id === genreId);
+    if (found) return found;
+    const label = (track && track.genre_label) || SHORT_GENRE_LABELS[genreId] || genreId || "Music";
+    const accent =
+      (track && track.genre_color) ||
+      (window.TVD_PROMPTS && window.TVD_PROMPTS.colorForGenreLabel(label)) ||
+      "#fa243c";
+    return { id: genreId, label, accent };
   }
 
   function getShortGenreLabel(genreId) {
@@ -300,6 +301,13 @@
       await loadPlaylist(state.currentDate, true);
     } else {
       await Promise.all([loadPlaylist(state.currentDate), loadArchives()]);
+    }
+
+    // 如果用户之前保存了偏好词条，自动进入全网定制推荐
+    if (getActivePromptTexts().length > 0) {
+      state.view = "custom";
+      renderPromptUI();
+      await runPromptRecommendation(false);
     }
   }
 
@@ -466,14 +474,12 @@
 
   function renderPromptUI() {
     const activeTexts = getActivePromptTexts();
-    if (els.promptCountBadge) {
-      els.promptCountBadge.textContent = String(activeTexts.length);
-    }
-    if (els.promptPanel) {
-      els.promptPanel.hidden = state.view !== "custom";
+    const hasCustom = state.prompts.length > 0;
+    if (els.customActiveDot) {
+      els.customActiveDot.hidden = activeTexts.length === 0;
     }
     if (els.promptActiveRow) {
-      els.promptActiveRow.hidden = state.prompts.length === 0;
+      els.promptActiveRow.hidden = !hasCustom;
     }
     if (els.activePromptTags) {
       els.activePromptTags.innerHTML = state.prompts
@@ -500,13 +506,38 @@
   async function addPromptText(rawText) {
     const text = String(rawText || "").trim();
     if (!text) return;
-    const existing = state.prompts.find((p) => p.text.toLowerCase() === text.toLowerCase());
-    if (existing) {
-      existing.enabled = true;
+    const idx = state.prompts.findIndex((p) => p.text.toLowerCase() === text.toLowerCase());
+    if (idx !== -1) {
+      state.prompts[idx].enabled = true;
     } else {
       state.prompts.push({ text, enabled: true });
     }
+    state.view = "custom";
+    document.querySelectorAll(".view-tab").forEach((b) => b.classList.remove("active"));
     savePrompts();
+    renderPromptUI();
+    await runPromptRecommendation(false);
+  }
+
+  async function toggleGenreChipPrompt(label) {
+    const idx = state.prompts.findIndex((p) => p.text.toLowerCase() === label.toLowerCase());
+    if (idx !== -1) {
+      state.prompts.splice(idx, 1);
+    } else {
+      state.prompts.push({ text: label, enabled: true });
+    }
+    savePrompts();
+    if (getActivePromptTexts().length === 0) {
+      state.view = "daily";
+      state.customTracks = [];
+      document.querySelectorAll(".view-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === "daily"));
+      renderPromptUI();
+      renderHero();
+      renderTracks();
+      return;
+    }
+    state.view = "custom";
+    document.querySelectorAll(".view-tab").forEach((b) => b.classList.remove("active"));
     renderPromptUI();
     await runPromptRecommendation(false);
   }
@@ -515,6 +546,9 @@
     const active = getActivePromptTexts();
     if (!active.length) {
       state.customTracks = [];
+      state.view = "daily";
+      document.querySelectorAll(".view-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === "daily"));
+      renderPromptUI();
       renderHero();
       renderTracks();
       return;
@@ -523,7 +557,7 @@
 
     const reqId = ++state.customReqSeq;
     state.customLoading = true;
-    setLoadingState(true, `正在根据「${active.join(" / ")}」匹配专属 30 首…`);
+    setLoadingState(true, `正在全网根据「${active.join(" / ")}」定制 30 首…`);
     try {
       const localPool =
         state.pool && state.pool.length
@@ -537,9 +571,9 @@
       renderHero();
       renderTracks();
       if (state.customTracks.length > 0) {
-        showToast(`已为你推荐 ${state.customTracks.length} 首偏好曲目`);
+        showToast(`已为你全网定制 ${state.customTracks.length} 首推荐`);
       } else {
-        showToast("未找到匹配曲目，换个关键词试试");
+        showToast("全网未找到匹配曲目，换个词条试试");
       }
     } catch (err) {
       if (reqId !== state.customReqSeq) return;
@@ -562,11 +596,11 @@
 
     if (isCustom) {
       const tracks = state.customTracks || [];
-      els.issueDateTag.textContent = "CUSTOM MIX";
-      els.heroSubMeta.textContent = `${tracks.length} 首 · ${activePrompts.length} 个偏好词`;
+      els.issueDateTag.textContent = "全网定制";
+      els.heroSubMeta.textContent = `${tracks.length} 首 · ${activePrompts.length} 个词条`;
       els.playlistTitle.textContent = activePrompts.length
         ? activePrompts.slice(0, 3).join(" × ") + (activePrompts.length > 3 ? " 等" : "")
-        : "定制你的日系口味";
+        : "自由定制你的曲风";
       els.dailyCountBadge.textContent = String((pl.tracks || []).length);
 
       const lead =
@@ -580,7 +614,7 @@
         }
         els.heroFeaturedLine.textContent = tracks.length
           ? `${lead.title} — ${lead.artist}`
-          : "在下方输入艺人、曲风、动漫或心情，立即生成专属歌单";
+          : "输入任意曲风、艺人或脑海里的词，立即全网推荐";
       }
       els.heroCoverBtn.classList.toggle("is-playing", Boolean(state.playingKey && state.isPlaying));
       els.heroPlayBadge.textContent = state.playingKey && state.isPlaying ? "❚❚" : "▶";
@@ -686,7 +720,7 @@
   }
 
   function renderAlbumCard(track) {
-    const gMeta = getGenreMeta(track.genre);
+    const gMeta = getGenreMeta(track.genre, track);
     const isCurrent = state.playingKey === track.track_key;
     const isPlaying = isCurrent && state.isPlaying;
     const isFav = Boolean(state.favorites[track.track_key]);
@@ -736,7 +770,7 @@
   }
 
   function renderTrackRow(track, idx) {
-    const gMeta = getGenreMeta(track.genre);
+    const gMeta = getGenreMeta(track.genre, track);
     const isCurrent = state.playingKey === track.track_key;
     const isPlaying = isCurrent && state.isPlaying;
     const isFav = Boolean(state.favorites[track.track_key]);
@@ -786,7 +820,7 @@
     const track = findTrackByKey(trackKey);
     if (!track) return;
     state.detailKey = trackKey;
-    const gMeta = getGenreMeta(track.genre);
+    const gMeta = getGenreMeta(track.genre, track);
     const isPlaying = state.playingKey === trackKey && state.isPlaying;
     const isFav = Boolean(state.favorites[trackKey]);
     const srcs = track.sources || [];
@@ -1190,11 +1224,19 @@
     els.btnClearPrompts.addEventListener("click", () => {
       state.prompts = [];
       state.customTracks = [];
+      state.view = "daily";
+      document.querySelectorAll(".view-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === "daily"));
       savePrompts();
       renderPromptUI();
       renderHero();
       renderTracks();
-      showToast("已清空偏好提示词");
+      showToast("已回到今日每日推荐");
+    });
+
+    els.btnToggleGenrePicker.addEventListener("click", () => {
+      const willOpen = els.genrePickerPanel.hidden;
+      els.genrePickerPanel.hidden = !willOpen;
+      els.btnToggleGenrePicker.setAttribute("aria-expanded", String(willOpen));
     });
 
     els.activePromptTags.addEventListener("click", (e) => {
@@ -1222,7 +1264,7 @@
     els.suggestedPromptChips.addEventListener("click", (e) => {
       const chip = e.target.closest("[data-suggest-prompt]");
       if (!chip) return;
-      addPromptText(chip.dataset.suggestPrompt);
+      toggleGenreChipPrompt(chip.dataset.suggestPrompt);
     });
 
     document.querySelectorAll(".layout-btn").forEach((btn) => {
@@ -1263,17 +1305,11 @@
       renderTracks();
     });
 
-    els.searchInput.addEventListener("input", (e) => {
-      state.query = e.target.value;
-      renderTracks();
-    });
-
     els.btnResetFilters.addEventListener("click", () => {
       state.genre = "all";
       state.source = "all";
       state.mood = "all";
       state.query = "";
-      els.searchInput.value = "";
       els.genreChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.genre === "all"));
       els.sourceChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.source === "all"));
       els.moodChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.mood === "all"));

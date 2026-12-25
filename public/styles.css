@@ -605,70 +605,98 @@ button {
   color: #fff;
 }
 
-/* 自定义提示词偏好面板（Apple Music 毛玻璃风格） */
-.prompt-panel {
-  background: rgba(28, 28, 34, 0.78);
-  backdrop-filter: saturate(180%) blur(24px);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 16px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-}
-
-.prompt-panel[hidden] {
-  display: none !important;
-}
-
-.prompt-input-row {
+/* 统一搜索即定制输入框（Apple Music 风格） */
+.omni-search-form {
+  flex: 1;
+  min-width: 220px;
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(255, 255, 255, 0.06);
+  height: 36px;
+  padding: 0 4px 0 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 4px 5px 4px 12px;
   transition: border-color 0.2s, background 0.2s;
 }
 
-.prompt-input-row:focus-within {
+.omni-search-form:focus-within {
   border-color: rgba(250, 36, 60, 0.65);
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.12);
 }
 
-.prompt-spark {
-  color: var(--accent);
-  font-size: 14px;
-  flex-shrink: 0;
-}
-
-.prompt-input {
+.omni-search-input {
   flex: 1;
   min-width: 0;
   background: none;
   border: none;
   outline: none;
   color: #fff;
-  font-size: 14px;
-  padding: 6px 4px;
+  font-size: 13.5px;
 }
 
-.prompt-input::placeholder {
+.omni-search-input::placeholder {
   color: var(--text-muted);
 }
 
-.prompt-active-row,
-.prompt-suggest-row {
+.omni-submit-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.16s;
+}
+
+.omni-submit-btn:hover {
+  background: var(--accent-hover);
+}
+
+/* 当前全网定制词条极简一行条 */
+.active-custom-bar {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(250, 36, 60, 0.09);
+  border: 1px solid rgba(250, 36, 60, 0.28);
 }
 
-.prompt-active-row[hidden] {
+.active-custom-bar[hidden],
+.genre-picker-panel[hidden] {
   display: none !important;
+}
+
+.custom-bar-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ff99a8;
+  white-space: nowrap;
+}
+
+.btn-link-muted {
+  color: var(--text-soft);
+}
+
+/* 全网自由曲风选择器面板 */
+.genre-picker-panel {
+  background: rgba(28, 28, 34, 0.78);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 14px;
+  padding: 13px 16px;
+}
+
+.prompt-spark {
+  color: var(--accent);
+  font-size: 13px;
+  flex-shrink: 0;
 }
 
 .prompt-tags {
@@ -683,19 +711,19 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 30px;
+  height: 28px;
   padding: 0 4px 0 11px;
   border-radius: 999px;
   font-size: 12.5px;
   font-weight: 600;
-  background: rgba(250, 36, 60, 0.18);
-  border: 1px solid rgba(250, 36, 60, 0.48);
+  background: rgba(250, 36, 60, 0.22);
+  border: 1px solid rgba(250, 36, 60, 0.5);
   color: #fff;
   transition: all 0.16s ease;
 }
 
 .prompt-pill.is-muted {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.12);
   color: var(--text-muted);
   text-decoration: line-through;
@@ -709,8 +737,8 @@ button {
 }
 
 .prompt-pill-remove {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   color: rgba(255, 255, 255, 0.72);
   font-size: 13px;
@@ -726,16 +754,17 @@ button {
 }
 
 .chip-suggest {
-  height: 28px;
-  font-size: 12px;
-  padding: 0 11px;
-  background: rgba(255, 255, 255, 0.05);
+  height: 30px;
+  font-size: 12.5px;
+  padding: 0 12px;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .chip-suggest.is-added {
-  background: rgba(250, 36, 60, 0.18);
-  border-color: rgba(250, 36, 60, 0.45);
-  color: #ff99a8;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
 }
 
 .row-prompt-tag {
@@ -1780,9 +1809,9 @@ button {
   .controls-main {
     flex-wrap: wrap;
   }
-  .chip-scroll {
+  .omni-search-form {
     order: 3;
-    flex-basis: 100%;
+    flex: 1 1 100%;
   }
   .controls-right {
     margin-left: auto;

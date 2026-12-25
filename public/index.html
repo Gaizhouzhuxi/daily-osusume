@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tokyo Vinyl Daily · 日系每日精选</title>
-  <meta name="description" content="聚合 Apple Music、网易云音乐、QQ 音乐三端日系推荐，每日精选 30 首 City Pop、R&B、Jazz、J-Pop 与动漫歌曲，支持自定义提示词偏好推荐。" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <meta name="description" content="聚合 Apple Music、网易云音乐、QQ 音乐三端每日 30 首精选，并支持自由定制任意曲风与全网词条实时推荐。" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <!-- 动态专辑封面虚化背景层（Apple Music 风格） -->
@@ -81,30 +81,38 @@
       </div>
     </section>
 
-    <!-- 极简控制栏：分段切换 + 流派 + 搜索 + 可折叠筛选 -->
-    <section class="controls-bar" aria-label="筛选与搜索">
+    <!-- 极简控制栏：统一搜索即定制 + 全网曲风库 + 视图切换 -->
+    <section class="controls-bar" aria-label="定制与筛选">
       <div class="controls-main">
         <div class="view-tabs" role="tablist">
           <button class="view-tab active" data-view="daily" type="button">
             今日 <span class="tab-badge" id="dailyCountBadge">30</span>
-          </button>
-          <button class="view-tab" data-view="custom" type="button">
-            定制 <span class="tab-badge" id="promptCountBadge">0</span>
           </button>
           <button class="view-tab" data-view="favorites" type="button">
             收藏 <span class="tab-badge" id="favCountBadge">0</span>
           </button>
         </div>
 
-        <div class="chip-scroll" id="genreChips"></div>
+        <form class="omni-search-form" id="promptForm" autocomplete="off">
+          <span class="prompt-spark" aria-hidden="true">✦</span>
+          <input
+            type="search"
+            id="promptInput"
+            class="omni-search-input"
+            placeholder="输入任意曲风、艺人或脑海里的词，回车全网推荐 30 首…"
+            maxlength="40"
+            aria-label="搜索并定制你喜欢的曲风与词条"
+          />
+          <button class="omni-submit-btn" id="btnAddPrompt" type="submit">推荐</button>
+        </form>
 
         <div class="controls-right">
-          <div class="search-box">
-            <span class="search-icon">⌕</span>
-            <input type="search" id="searchInput" placeholder="搜索" autocomplete="off" aria-label="搜索歌名或艺人" />
-          </div>
+          <button class="btn-filter-toggle" id="btnToggleGenrePicker" type="button" aria-expanded="false" title="自由选择全网曲风">
+            <span>曲风库</span>
+            <span class="filter-dot" id="customActiveDot" hidden></span>
+          </button>
 
-          <button class="btn-filter-toggle" id="btnToggleFilters" type="button" aria-expanded="false" title="平台与氛围筛选">
+          <button class="btn-filter-toggle" id="btnToggleFilters" type="button" aria-expanded="false" title="筛选当前列表">
             <span>筛选</span>
             <span class="filter-dot" id="activeFilterDot" hidden></span>
           </button>
@@ -116,35 +124,28 @@
         </div>
       </div>
 
-      <!-- 自定义提示词偏好面板（切换到「定制」展开） -->
-      <div class="prompt-panel" id="promptPanel" hidden>
-        <form class="prompt-input-row" id="promptForm" autocomplete="off">
-          <span class="prompt-spark" aria-hidden="true">✦</span>
-          <input
-            type="text"
-            id="promptInput"
-            class="prompt-input"
-            placeholder="输入偏好提示词，如：藤井风、雨夜爵士、星际牛仔、80s 海边..."
-            maxlength="40"
-          />
-          <button class="btn-accent" id="btnAddPrompt" type="submit">添加</button>
-          <button class="btn-ghost" id="btnGeneratePrompts" type="button" title="按已启用提示词重新推荐 30 首">↻ 换一批</button>
-        </form>
+      <!-- 当前已激活的定制曲风/词条条（仅当有定制词条时显示，极简一行） -->
+      <div class="active-custom-bar" id="promptActiveRow" hidden>
+        <span class="custom-bar-badge">✦ 全网定制</span>
+        <div class="prompt-tags" id="activePromptTags"></div>
+        <button class="btn-link" id="btnGeneratePrompts" type="button">换一批</button>
+        <button class="btn-link btn-link-muted" id="btnClearPrompts" type="button">回到今日</button>
+      </div>
 
-        <div class="prompt-active-row" id="promptActiveRow" hidden>
-          <span class="filter-label">偏好</span>
-          <div class="prompt-tags" id="activePromptTags"></div>
-          <button class="btn-link" id="btnClearPrompts" type="button">清空</button>
-        </div>
-
-        <div class="prompt-suggest-row">
-          <span class="filter-label">灵感</span>
-          <div class="chip-scroll" id="suggestedPromptChips"></div>
+      <!-- 可展开的全网自由曲风选择器（不限日系，任选华语/港乐/欧美/K-Pop/摇滚/说唱/爵士/电子/古典等） -->
+      <div class="genre-picker-panel" id="genrePickerPanel" hidden>
+        <div class="filter-row">
+          <span class="filter-label">曲风</span>
+          <div class="chip-group" id="suggestedPromptChips"></div>
         </div>
       </div>
 
-      <!-- 折叠的进阶筛选（来源平台 + 氛围场景） -->
+      <!-- 折叠的进阶筛选（当前列表内筛选：流派 + 平台 + 氛围） -->
       <div class="advanced-filters" id="advancedFilters" hidden>
+        <div class="filter-row">
+          <span class="filter-label">流派</span>
+          <div class="chip-group" id="genreChips"></div>
+        </div>
         <div class="filter-row">
           <span class="filter-label">平台</span>
           <div class="chip-group" id="sourceChips">
@@ -289,8 +290,8 @@
   <!-- Toast 轻提示 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./poster.js?v=3"></script>
-  <script src="./prompts.js?v=3"></script>
-  <script src="./app.js?v=3"></script>
+  <script src="./poster.js?v=4"></script>
+  <script src="./prompts.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

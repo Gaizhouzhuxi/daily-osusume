@@ -1,79 +1,100 @@
 /**
- * Tokyo Vinyl Daily · 自定义提示词偏好推荐引擎（纯前端零后端可用）
- * 1. 中/英/日文常见音乐人、流派、场景与动漫作品智能映射
- * 2. 融合本地历期三端聚合曲库（pool.json）+ Apple iTunes JP 实时检索
- * 3. 多提示词轮询均衡编排，生成最多 30 首贴合偏好的可试听歌单
+ * Tokyo Vinyl Daily · 全网自由曲风 & 任意词条推荐引擎
+ * 不再局限于日系曲风：支持华语、港乐、欧美、K-Pop、说唱、摇滚、电子、爵士、古典、民谣、日系等全网曲库实时检索推荐 30 首。
  */
 (function () {
   const MAX_RECOMMEND = 30;
 
-  const SUGGESTED_PROMPTS = [
+  // 全网自由可选曲风库（用户可任意单选/多选组合）
+  const GLOBAL_GENRE_CHIPS = [
+    "华语流行",
+    "港乐经典",
+    "欧美流行",
+    "K-Pop",
+    "R&B / Soul",
+    "Hip-Hop 说唱",
+    "摇滚 Rock",
+    "爵士 Jazz",
+    "电子 EDM",
+    "独立 / 民谣",
+    "古典钢琴",
+    "Lo-Fi 轻音乐",
     "City Pop",
-    "深夜爵士",
-    "日系 R&B",
-    "雨夜漫步",
-    "藤井风",
-    "坂本龙一",
-    "新海诚",
-    "葬送的芙莉莲",
-    "孤独摇滚",
-    "星际牛仔",
-    "宇多田光",
-    "80s 东京",
+    "日系动漫 OST",
   ];
 
-  // 中文/英文提示词 -> 日区精确检索词 + 流派偏向 + 氛围偏向
-  const PROMPT_SYNONYMS = [
-    { match: ["city pop", "citypop", "城市流行", "都市流行", "80s", "80年代", "昭和", "海边", "兜风", "海风", "霓虹"], terms: ["City Pop", "山下達郎", "竹内まりや", "杏里"], genre: "citypop", mood: "都市兜风" },
-    { match: ["r&b", "rnb", "节奏布鲁斯", "灵魂乐", "neo soul", "neosoul", "groove", "chill", "松弛", "慵懒"], terms: ["Japanese R&B", "SIRUP", "藤井風", "iri"], genre: "j_rnb", mood: "深夜微醺" },
-    { match: ["jazz", "爵士", "和jazz", "fusion", "融合爵士", "钢琴", "萨克斯", "bossa", "咖啡", "午后", "喫茶"], terms: ["Japanese Jazz", "Ryo Fukui", "Casiopea", "Nujabes"], genre: "j_jazz", mood: "午后咖啡" },
-    { match: ["jpop", "j-pop", "流行", "摇滚", "乐队", "独立", "通勤", "日系流行"], terms: ["J-Pop", "Vaundy", "King Gnu", "東京事変"], genre: "jpop", mood: "清晨通勤" },
-    { match: ["动漫", "anime", "anisong", "二次元", "番剧", "op", "ed", "ost", "燃", "热血", "剧场版"], terms: ["Anime", "YOASOBI", "Aimer", "澤野弘之"], genre: "anisong", mood: "燃系番剧" },
-    { match: ["深夜", "微醺", "夜晚", "失眠", "微凉", "孤独", "emo"], terms: ["Lamp", "SIRUP", "Ryo Fukui", "なとり"], genre: "j_rnb", mood: "深夜微醺" },
-    { match: ["雨夜", "下雨", "雨天", "漫步", "治愈", "温柔", "安静"], terms: ["Nujabes", "Lamp", "ヨルシカ", "羊文学"], genre: "j_jazz", mood: "雨夜漫步" },
-    { match: ["复古", "浪漫", "黑胶", "磁带", "黄昏", "夕阳", "夏末", "夏天", "夏日"], terms: ["松原みき", "大貫妙子", "角松敏生", "菊池桃子"], genre: "citypop", mood: "复古浪漫" },
-    { match: ["学习", "工作", "专注", "背景音", "bgm", "纯音乐"], terms: ["Nujabes", "fox capture plan", "bohemianvoodoo", "久石譲"], genre: "j_jazz", mood: "午后咖啡" },
-    // 艺人中文 -> 日文/英文精准词
-    { match: ["坂本龙一", "ryuichi"], terms: ["Ryuichi Sakamoto", "坂本龍一"], genre: "j_jazz", mood: "雨夜漫步" },
-    { match: ["山下达郎", "山下達郎"], terms: ["山下達郎", "Tatsuro Yamashita"], genre: "citypop", mood: "都市兜风" },
-    { match: ["竹内玛丽亚", "竹内玛利亚", "竹内まりや"], terms: ["竹内まりや", "Mariya Takeuchi"], genre: "citypop", mood: "复古浪漫" },
-    { match: ["大贯妙子", "大貫妙子"], terms: ["大貫妙子", "Taeko Onuki"], genre: "citypop", mood: "午后咖啡" },
-    { match: ["松原美纪", "松原みき"], terms: ["松原みき", "Miki Matsubara"], genre: "citypop", mood: "都市兜风" },
-    { match: ["宇多田光", "宇多田ヒカル"], terms: ["宇多田ヒカル", "Hikaru Utada"], genre: "j_rnb", mood: "深夜微醺" },
-    { match: ["藤井风", "藤井風"], terms: ["藤井風", "Fujii Kaze"], genre: "j_rnb", mood: "深夜微醺" },
-    { match: ["米津玄师", "米津玄師"], terms: ["米津玄師", "Kenshi Yonezu"], genre: "jpop", mood: "雨夜漫步" },
-    { match: ["椎名林檎", "东京事变", "東京事変"], terms: ["椎名林檎", "東京事変"], genre: "jpop", mood: "深夜微醺" },
-    { match: ["上原广美", "上原ひろみ", "hiromi"], terms: ["上原ひろみ", "Hiromi"], genre: "j_jazz", mood: "深夜微醺" },
-    { match: ["福居良"], terms: ["Ryo Fukui", "福居良"], genre: "j_jazz", mood: "深夜微醺" },
-    { match: ["高中正义", "高中正義"], terms: ["高中正義", "Masayoshi Takanaka"], genre: "j_jazz", mood: "都市兜风" },
-    { match: ["久石让", "久石譲", "宫崎骏", "吉卜力", "ghibli"], terms: ["久石譲", "Joe Hisaishi"], genre: "anisong", mood: "午后咖啡" },
-    { match: ["泽野弘之", "澤野弘之"], terms: ["澤野弘之", "SawanoHiroyuki"], genre: "anisong", mood: "燃系番剧" },
-    { match: ["菅野洋子", "菅野よう子", "星际牛仔", "cowboy bebop"], terms: ["Seatbelts", "COWBOY BEBOP", "菅野よう子"], genre: "anisong", mood: "深夜微醺", anime: "《星际牛仔》" },
-    { match: ["新海诚", "你的名字", "铃芽之旅", "天气之子"], terms: ["RADWIMPS 君の名は", "RADWIMPS すずめ"], genre: "anisong", mood: "雨夜漫步", anime: "新海诚剧场版" },
-    { match: ["葬送的芙莉莲", "芙莉莲"], terms: ["葬送のフリーレン", "milet Anytime Anywhere", "ヨルシカ 晴る"], genre: "anisong", mood: "燃系番剧", anime: "《葬送的芙莉莲》" },
-    { match: ["孤独摇滚", "团结乐队", "结束乐队"], terms: ["結束バンド"], genre: "anisong", mood: "燃系番剧", anime: "《孤独摇滚！》" },
-    { match: ["咒术回战", "咒術迴戰"], terms: ["呪術廻戦", "青のすみか", "SPECIALZ"], genre: "anisong", mood: "燃系番剧", anime: "《咒术回战》" },
-    { match: ["链锯人", "电锯人"], terms: ["チェンソーマン", "KICK BACK"], genre: "anisong", mood: "燃系番剧", anime: "《链锯人》" },
-    { match: ["鬼灭之刃"], terms: ["鬼滅の刃", "紅蓮華", "残響散歌"], genre: "anisong", mood: "燃系番剧", anime: "《鬼灭之刃》" },
-    { match: ["灌篮高手"], terms: ["SLAMDUNK", "第ゼロ感", "WANDS"], genre: "anisong", mood: "燃系番剧", anime: "《灌篮高手》" },
-    { match: ["我推的孩子"], terms: ["推しの子", "YOASOBI アイドル"], genre: "anisong", mood: "燃系番剧", anime: "《我推的孩子》" },
-    { match: ["间谍过家家"], terms: ["SPY FAMILY", "ミックスナッツ", "SOUVENIR"], genre: "anisong", mood: "清晨通勤", anime: "《间谍过家家》" },
-    { match: ["鱼韵", "サカナクション"], terms: ["サカナクション"], genre: "jpop", mood: "深夜微醺" },
-    { match: ["永远是深夜有多好", "zutomayo"], terms: ["ずっと真夜中でいいのに。"], genre: "jpop", mood: "深夜微醺" },
-    { match: ["爱缪", "あいみょん"], terms: ["あいみょん"], genre: "jpop", mood: "午后咖啡" },
-    { match: ["羊文学"], terms: ["羊文学"], genre: "jpop", mood: "雨夜漫步" },
-    { match: ["混沌武士"], terms: ["Nujabes Samurai Champloo"], genre: "j_jazz", mood: "雨夜漫步", anime: "《混沌武士》" },
-    { match: ["中森明菜"], terms: ["中森明菜"], genre: "citypop", mood: "复古浪漫" },
-    { match: ["松田圣子"], terms: ["松田聖子"], genre: "citypop", mood: "复古浪漫" },
-    { match: ["角松敏生"], terms: ["角松敏生", "Toshiki Kadomatsu"], genre: "citypop", mood: "都市兜风" },
-    { match: ["杏里"], terms: ["杏里", "Anri"], genre: "citypop", mood: "都市兜风" },
-    { match: ["一十三十一"], terms: ["一十三十一"], genre: "citypop", mood: "深夜微醺" },
-    { match: ["坂本真绫", "坂本真綾"], terms: ["坂本真綾"], genre: "anisong", mood: "午后咖啡" },
-    { match: ["久保田利伸"], terms: ["久保田利伸"], genre: "j_rnb", mood: "复古浪漫" },
-    { match: ["清水翔太"], terms: ["清水翔太"], genre: "j_rnb", mood: "雨夜漫步" },
+  // 全网语义词条 -> 多区域检索词（country: 'us' | 'tw' | 'hk' | 'jp'）
+  const GLOBAL_SYNONYMS = [
+    // 全网大类曲风
+    { match: ["华语流行", "华语", "国语", "中文歌", "mandopop", "c-pop", "cpop"], queries: [{ term: "周杰倫", country: "tw" }, { term: "陶喆", country: "tw" }, { term: "方大同", country: "tw" }, { term: "林俊傑", country: "tw" }] },
+    { match: ["港乐经典", "港乐", "粤语", "广东歌", "cantopop", "香港"], queries: [{ term: "陳奕迅", country: "hk" }, { term: "張國榮", country: "hk" }, { term: "王菲", country: "hk" }, { term: "Beyond", country: "hk" }] },
+    { match: ["欧美流行", "欧美", "英文歌", "pop", "billboard"], queries: [{ term: "The Weeknd", country: "us" }, { term: "Billie Eilish", country: "us" }, { term: "Dua Lipa", country: "us" }, { term: "Taylor Swift", country: "us" }] },
+    { match: ["k-pop", "kpop", "韩流", "韩语", "韩国"], queries: [{ term: "NewJeans", country: "us" }, { term: "IU", country: "us" }, { term: "aespa", country: "us" }, { term: "LE SSERAFIM", country: "us" }] },
+    { match: ["r&b / soul", "r&b", "rnb", "灵魂乐", "neo soul", "soul"], queries: [{ term: "Frank Ocean", country: "us" }, { term: "SZA", country: "us" }, { term: "Daniel Caesar", country: "us" }, { term: "SIRUP", country: "jp" }] },
+    { match: ["hip-hop 说唱", "hip-hop", "hiphop", "说唱", "嘻哈", "rap"], queries: [{ term: "Kendrick Lamar", country: "us" }, { term: "Tyler, The Creator", country: "us" }, { term: "Nujabes", country: "jp" }, { term: "Travis Scott", country: "us" }] },
+    { match: ["摇滚 rock", "摇滚", "rock", "乐队", "后摇", "英伦摇滚", "britpop", "金属", "朋克"], queries: [{ term: "Radiohead", country: "us" }, { term: "Arctic Monkeys", country: "us" }, { term: "Oasis", country: "us" }, { term: "Coldplay", country: "us" }] },
+    { match: ["爵士 jazz", "爵士", "jazz", "bossa", "融合爵士", "萨克斯", "蓝调", "blues"], queries: [{ term: "Bill Evans", country: "us" }, { term: "Chet Baker", country: "us" }, { term: "Miles Davis", country: "us" }, { term: "Ryo Fukui", country: "jp" }] },
+    { match: ["电子 edm", "电子", "edm", "电音", "house", "synthwave", "赛博朋克", "techno", "舞曲"], queries: [{ term: "Daft Punk", country: "us" }, { term: "Fred again..", country: "us" }, { term: "Disclosure", country: "us" }, { term: "Kavinsky", country: "us" }] },
+    { match: ["独立 / 民谣", "民谣", "独立", "indie", "folk", "台湾独立", "草东", "落日飞车"], queries: [{ term: "Sunset Rollercoaster", country: "tw" }, { term: "Cigarettes After Sex", country: "us" }, { term: "Lana Del Rey", country: "us" }, { term: "安溥", country: "tw" }] },
+    { match: ["古典钢琴", "古典", "classical", "钢琴", "交响", "大提琴", "小提琴"], queries: [{ term: "Ryuichi Sakamoto", country: "jp" }, { term: "Ludovico Einaudi", country: "us" }, { term: "Chopin Nocturne", country: "us" }, { term: "Max Richter", country: "us" }] },
+    { match: ["lo-fi 轻音乐", "lo-fi", "lofi", "轻音乐", "纯音乐", "学习", "工作", "专注", "背景音", "助眠"], queries: [{ term: "Lofi Girl", country: "us" }, { term: "Nujabes", country: "jp" }, { term: "Joji", country: "us" }, { term: "Khruangbin", country: "us" }] },
+    { match: ["city pop", "citypop", "城市流行", "80s 东京", "昭和"], queries: [{ term: "山下達郎", country: "jp" }, { term: "竹内まりや", country: "jp" }, { term: "松原みき", country: "jp" }, { term: "杏里", country: "jp" }] },
+    { match: ["日系动漫 ost", "动漫", "anime", "anisong", "二次元", "番剧", "电影原声", "ost", "配乐"], queries: [{ term: "YOASOBI", country: "jp" }, { term: "Hans Zimmer", country: "us" }, { term: "久石譲", country: "jp" }, { term: "RADWIMPS", country: "jp" }] },
+    // 全球风情 & 场景心情
+    { match: ["法语", "法国", "香颂", "french", "chanson"], queries: [{ term: "French Chanson", country: "us" }, { term: "Indila", country: "us" }, { term: "L'Impératrice", country: "us" }] },
+    { match: ["拉丁", "latin", "西班牙", "巴西", "samba", "reggaeton"], queries: [{ term: "Bad Bunny", country: "us" }, { term: "Antonio Carlos Jobim", country: "us" }, { term: "Rosalía", country: "us" }] },
+    { match: ["深夜", "微醺", "夜晚", "emo", "失眠", "孤独"], queries: [{ term: "Frank Ocean", country: "us" }, { term: "Cigarettes After Sex", country: "us" }, { term: "The Weeknd", country: "us" }, { term: "方大同", country: "tw" }] },
+    { match: ["雨夜", "下雨", "雨天", "温柔", "治愈", "安静"], queries: [{ term: "Chet Baker", country: "us" }, { term: "Ryuichi Sakamoto", country: "jp" }, { term: "Laufey", country: "us" }, { term: "王菲", country: "hk" }] },
+    { match: ["兜风", "车载", "公路", "海边", "夏日", "夏天", "阳光"], queries: [{ term: "Tame Impala", country: "us" }, { term: "Daft Punk", country: "us" }, { term: "Parcels", country: "us" }, { term: "杏里", country: "jp" }] },
+    { match: ["健身", "运动", "跑步", "燃", "提神", "通勤"], queries: [{ term: "Daft Punk", country: "us" }, { term: "Imagine Dragons", country: "us" }, { term: "Dua Lipa", country: "us" }, { term: "Creepy Nuts", country: "jp" }] },
+    { match: ["咖啡", "午后", "chill", "放松", "复古", "浪漫"], queries: [{ term: "Laufey", country: "us" }, { term: "Norah Jones", country: "us" }, { term: "Tom Misch", country: "us" }, { term: "Lamp", country: "jp" }] },
+    // 常见中文艺人名自动映射（确保简体输入在台/港/日/美区精准命中）
+    { match: ["周杰伦"], queries: [{ term: "周杰倫", country: "tw" }, { term: "Jay Chou", country: "us" }] },
+    { match: ["陈奕迅"], queries: [{ term: "陳奕迅", country: "hk" }, { term: "Eason Chan", country: "hk" }] },
+    { match: ["张国荣"], queries: [{ term: "張國榮", country: "hk" }, { term: "Leslie Cheung", country: "hk" }] },
+    { match: ["林俊杰"], queries: [{ term: "林俊傑", country: "tw" }, { term: "JJ Lin", country: "tw" }] },
+    { match: ["陶喆"], queries: [{ term: "陶喆", country: "tw" }] },
+    { match: ["方大同"], queries: [{ term: "方大同", country: "tw" }, { term: "Khalil Fong", country: "tw" }] },
+    { match: ["王菲"], queries: [{ term: "王菲", country: "hk" }, { term: "Faye Wong", country: "hk" }] },
+    { match: ["邓紫棋"], queries: [{ term: "鄧紫棋", country: "tw" }, { term: "G.E.M.", country: "tw" }] },
+    { match: ["五月天"], queries: [{ term: "五月天", country: "tw" }] },
+    { match: ["孙燕姿"], queries: [{ term: "孫燕姿", country: "tw" }] },
+    { match: ["蔡健雅"], queries: [{ term: "蔡健雅", country: "tw" }] },
+    { match: ["张学友"], queries: [{ term: "張學友", country: "hk" }] },
+    { match: ["坂本龙一"], queries: [{ term: "Ryuichi Sakamoto", country: "jp" }, { term: "坂本龍一", country: "jp" }] },
+    { match: ["藤井风"], queries: [{ term: "藤井風", country: "jp" }, { term: "Fujii Kaze", country: "jp" }] },
+    { match: ["宇多田光"], queries: [{ term: "宇多田ヒカル", country: "jp" }] },
+    { match: ["米津玄师"], queries: [{ term: "米津玄師", country: "jp" }] },
+    { match: ["山下达郎"], queries: [{ term: "山下達郎", country: "jp" }] },
+    { match: ["竹内玛丽亚", "竹内玛利亚"], queries: [{ term: "竹内まりや", country: "jp" }] },
+    { match: ["星际牛仔"], queries: [{ term: "COWBOY BEBOP", country: "jp" }, { term: "Seatbelts", country: "jp" }] },
+    { match: ["新海诚"], queries: [{ term: "RADWIMPS 君の名は", country: "jp" }, { term: "RADWIMPS すずめ", country: "jp" }] },
+    { match: ["葬送的芙莉莲", "芙莉莲"], queries: [{ term: "葬送のフリーレン", country: "jp" }, { term: "milet Anytime Anywhere", country: "jp" }] },
+    { match: ["孤独摇滚"], queries: [{ term: "結束バンド", country: "jp" }] },
   ];
 
-  const NOISE_RE = /(instrumental|karaoke|カラオケ|off vocal|less vocal|tv size|backing track|伴奏|minus one)/i;
+  const NOISE_RE = /(karaoke|カラオケ|off vocal|less vocal|backing track|伴奏|minus one)/i;
+  const KANA_RE = /[\u3040-\u30ff]/;
+  const HANGUL_RE = /[\uac00-\ud7af]/;
+  const CJK_RE = /[\u4e00-\u9fff]/;
+
+  const DYNAMIC_PALETTE = [
+    "#ff9f7f",
+    "#da8cff",
+    "#ffd166",
+    "#6ee7b7",
+    "#ff6b81",
+    "#60a5fa",
+    "#f472b6",
+    "#a3e635",
+  ];
+
+  function colorForGenreLabel(label) {
+    const s = String(label || "Pop");
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return DYNAMIC_PALETTE[h % DYNAMIC_PALETTE.length];
+  }
 
   function upgradeCover(url) {
     if (!url) return "";
@@ -88,69 +109,48 @@
       String(s || "")
         .toLowerCase()
         .replace(/\(.*?\)|\[.*?\]|（.*?）|【.*?】/g, "")
-        .replace(/[^\w\u3040-\u30ff\u4e00-\u9fff]+/g, "");
+        .replace(/[^\w\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+/g, "");
     const a = String(artist || "").split(/[/,&、×]/)[0];
     return `${clean(a)}::${clean(title)}`;
   }
 
-  function expandPrompt(promptText) {
+  function buildSearchPlan(promptText) {
     const raw = String(promptText || "").trim();
     const low = raw.toLowerCase();
-    let terms = [];
-    let genreHint = "";
-    let moodHint = "";
-    let animeHint = "";
 
-    PROMPT_SYNONYMS.forEach((entry) => {
-      if (entry.match.some((kw) => low.includes(kw.toLowerCase()))) {
-        terms.push(...entry.terms);
-        if (!genreHint && entry.genre) genreHint = entry.genre;
-        if (!moodHint && entry.mood) moodHint = entry.mood;
-        if (!animeHint && entry.anime) animeHint = entry.anime;
+    // 1. 优先命中全网语义映射表（支持多区域组合）
+    for (const entry of GLOBAL_SYNONYMS) {
+      if (entry.match.some((kw) => low === kw.toLowerCase() || (kw.length >= 2 && low.includes(kw.toLowerCase())))) {
+        return { raw, queries: entry.queries.slice(0, 3) };
       }
-    });
-
-    // 保留用户原词作为最高优先检索词（去重）
-    const uniqueTerms = [];
-    const seen = new Set();
-    const addTerm = (t) => {
-      const k = t.toLowerCase();
-      if (t && !seen.has(k)) {
-        seen.add(k);
-        uniqueTerms.push(t);
-      }
-    };
-
-    // 若已命中精确中文->日文映射且原词是纯中文泛词，优先用日文/英文术语
-    if (terms.length > 0 && /^[\u4e00-\u9fff\s]+$/.test(raw)) {
-      terms.slice(0, 3).forEach(addTerm);
-    } else {
-      addTerm(raw);
-      terms.slice(0, 2).forEach(addTerm);
     }
 
-    return {
-      raw,
-      terms: uniqueTerms.slice(0, 3),
-      genreHint: genreHint || "jpop",
-      moodHint: moodHint || "",
-      animeHint,
-    };
-  }
-
-  function inferGenre(primaryGenreName, fallbackGenre) {
-    const g = String(primaryGenreName || "").toLowerCase();
-    if (g.includes("jazz")) return "j_jazz";
-    if (g.includes("r&b") || g.includes("soul")) return "j_rnb";
-    if (g.includes("anime") || g.includes("アニメ") || g.includes("soundtrack")) return "anisong";
-    if (g.includes("kayokyoku") || g.includes("city pop")) return "citypop";
-    return fallbackGenre || "jpop";
+    // 2. 未在词典中的自由脑海词条 -> 根据文字语种自动选择最优全网区域
+    if (KANA_RE.test(raw)) {
+      return { raw, queries: [{ term: raw, country: "jp" }, { term: raw, country: "us" }] };
+    }
+    if (HANGUL_RE.test(raw)) {
+      return { raw, queries: [{ term: raw, country: "us" }, { term: raw, country: "jp" }] };
+    }
+    if (CJK_RE.test(raw)) {
+      // 中文自由词条同时检索台区、港区与美区，覆盖华语/港乐/全网译名
+      return {
+        raw,
+        queries: [
+          { term: raw, country: "tw" },
+          { term: raw, country: "hk" },
+          { term: raw, country: "us" },
+        ],
+      };
+    }
+    // 英文或其他拉丁语系自由词条直接查全球最全的 US 曲库
+    return { raw, queries: [{ term: raw, country: "us" }] };
   }
 
   function buildLinks(title, artist, appleUrl) {
     const q = encodeURIComponent(`${title} ${String(artist || "").split("/")[0].trim()}`);
     return {
-      apple: appleUrl || `https://music.apple.com/jp/search?term=${q}`,
+      apple: appleUrl || `https://music.apple.com/search?term=${q}`,
       netease: `https://music.163.com/#/search/m/?s=${q}&type=1`,
       qq: `https://y.qq.com/n/ryqq/search?w=${q}`,
       apple_direct: Boolean(appleUrl),
@@ -169,7 +169,7 @@
         done = true;
         cleanup();
         reject(new Error("JSONP timeout"));
-      }, timeoutMs || 8000);
+      }, timeoutMs || 6000);
 
       function cleanup() {
         clearTimeout(timer);
@@ -196,12 +196,14 @@
     });
   }
 
-  async function searchItunesJp(term, limit) {
+  async function searchItunes(term, country, limit) {
     const url =
       "https://itunes.apple.com/search?term=" +
       encodeURIComponent(term) +
-      "&country=jp&media=music&entity=song&limit=" +
-      (limit || 22);
+      "&country=" +
+      encodeURIComponent(country || "us") +
+      "&media=music&entity=song&limit=" +
+      (limit || 24);
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
     try {
@@ -215,37 +217,6 @@
     }
   }
 
-  function scorePoolTrack(track, expanded) {
-    const titleArtist = `${track.title || ""} ${track.artist || ""} ${track.anime_title || ""}`.toLowerCase();
-    const metaHay = `${track.album || ""} ${track.genre || ""} ${(track.moods || []).join(" ")}`.toLowerCase();
-    const reviewHay = String(track.review_text || "").toLowerCase();
-
-    let score = 0;
-    const rawLow = expanded.raw.toLowerCase();
-    if (titleArtist.includes(rawLow)) score += 90;
-    else if (metaHay.includes(rawLow)) score += 45;
-    else if (reviewHay.includes(rawLow)) score += 20;
-
-    expanded.terms.forEach((t) => {
-      const tl = t.toLowerCase();
-      if (titleArtist.includes(tl)) score += 60;
-      else if (metaHay.includes(tl)) score += 25;
-    });
-
-    const isMoodOrGenrePrompt =
-      PROMPT_SYNONYMS.some(
-        (e) =>
-          e.match.some((kw) => rawLow.includes(kw.toLowerCase())) &&
-          ["citypop", "j_rnb", "j_jazz", "jpop", "anisong"].includes(e.genre) &&
-          e.terms.length >= 3
-      );
-    if (isMoodOrGenrePrompt) {
-      if (expanded.genreHint && track.genre === expanded.genreHint) score += 26;
-      if (expanded.moodHint && (track.moods || []).includes(expanded.moodHint)) score += 22;
-    }
-    return score;
-  }
-
   function shuffle(arr) {
     const out = arr.slice();
     for (let i = out.length - 1; i > 0; i--) {
@@ -255,44 +226,28 @@
     return out;
   }
 
-  async function recommendByPrompts(activePrompts, localPool, options) {
+  async function recommendByPrompts(activePrompts, _localPool, options) {
     const saltShuffle = Boolean(options && options.shuffle);
     const cleaned = (activePrompts || []).map((p) => String(p || "").trim()).filter(Boolean);
     if (!cleaned.length) {
       return { tracks: [], matchedPrompts: [], sourceCount: 0 };
     }
 
-    const expandedList = cleaned.map(expandPrompt);
+    const plans = cleaned.map(buildSearchPlan);
     const perPromptBuckets = [];
 
-    // 并行拉取每个提示词的候选曲目（Apple iTunes JP + 本地池）
-    const tasks = expandedList.map(async (exp) => {
+    const tasks = plans.map(async (plan) => {
       const bucketMap = new Map();
+      const targetPerPrompt = Math.max(15, Math.ceil((MAX_RECOMMEND * 1.5) / plans.length));
+      const perQueryLimit = Math.max(10, Math.ceil(targetPerPrompt / plan.queries.length));
 
-      // 1. 先从站内历期三端曲库池挑选高匹配曲目（仅保留直接强匹配，避免泛匹配压过精准搜索）
-      const poolMatches = (localPool || [])
-        .map((t) => ({ track: t, score: scorePoolTrack(t, exp) }))
-        .filter((x) => x.score >= 45)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10);
-
-      poolMatches.forEach((m) => {
-        const key = m.track.track_key || makeTrackKey(m.track.title, m.track.artist);
-        bucketMap.set(key, {
-          ...m.track,
-          matched_prompt: exp.raw,
-        });
-      });
-
-      // 2. 并行向 Apple Music 日区实时检索补充新鲜歌曲
-      const searchLimit = Math.max(12, Math.ceil((MAX_RECOMMEND * 1.4) / expandedList.length));
-      const itunesPerTerm = Math.max(8, Math.ceil(searchLimit / exp.terms.length));
       const responses = await Promise.allSettled(
-        exp.terms.map((term) => searchItunesJp(term, itunesPerTerm))
+        plan.queries.map((q) => searchItunes(q.term, q.country, perQueryLimit))
       );
 
-      responses.forEach((res) => {
+      responses.forEach((res, qIdx) => {
         if (res.status !== "fulfilled" || !res.value || !Array.isArray(res.value.results)) return;
+        const country = (plan.queries[qIdx] && plan.queries[qIdx].country) || "us";
         res.value.results.forEach((r) => {
           const title = String(r.trackName || "").trim();
           const artist = String(r.artistName || "").trim();
@@ -301,28 +256,29 @@
           const key = makeTrackKey(title, artist);
           if (!key || key.endsWith("::") || bucketMap.has(key)) return;
 
-          const genre = inferGenre(r.primaryGenreName, exp.genreHint);
-          const moods = exp.moodHint ? [exp.moodHint] : [];
+          const genreLabel = String(r.primaryGenreName || plan.raw || "Music").trim();
           bucketMap.set(key, {
             track_key: key,
             title,
             artist,
             album: String(r.collectionName || "").trim(),
             release_year: String(r.releaseDate || "").slice(0, 4),
-            genre,
+            genre: genreLabel,
+            genre_label: genreLabel,
+            genre_color: colorForGenreLabel(genreLabel),
             sub_genres: [],
-            moods,
+            moods: [plan.raw],
             sources: ["apple"],
-            source_ranks: { apple: { rank: 1, chart: `提示词「${exp.raw}」` } },
+            source_ranks: { apple: { rank: 1, chart: `全网定制「${plan.raw}」` } },
             resonance_score: 80,
             cover_url: upgradeCover(r.artworkUrl100 || ""),
             preview_url: r.previewUrl || "",
             duration_ms: Number(r.trackTimeMillis || 0),
             links: buildLinks(title, artist, r.trackViewUrl || ""),
-            review_text: `根据你的偏好提示词「${exp.raw}」实时推荐的日系曲目。`,
-            arrangement_note: `${r.primaryGenreName || "J-Pop"} · Apple Music 日区`,
-            anime_title: exp.animeHint || "",
-            matched_prompt: exp.raw,
+            review_text: `全网根据你的定制词条「${plan.raw}」实时推荐（${genreLabel}）。`,
+            arrangement_note: `${genreLabel} · ${country.toUpperCase()} 全网曲库`,
+            anime_title: "",
+            matched_prompt: plan.raw,
           });
         });
       });
@@ -338,15 +294,15 @@
       }
     });
 
-    // 多提示词轮询交错去重合并，保证每种偏好都能均匀出现在 30 首里
+    // 多词条轮询均衡编排，生成最多 30 首
     const finalTracks = [];
     const seenKeys = new Set();
     const artistCounts = new Map();
-    const maxPerArtist = cleaned.length === 1 ? 4 : 2;
+    const maxPerArtist = cleaned.length === 1 ? 5 : 2;
 
     let round = 0;
     let progressed = true;
-    while (finalTracks.length < MAX_RECOMMEND && progressed && round < 40) {
+    while (finalTracks.length < MAX_RECOMMEND && progressed && round < 45) {
       progressed = false;
       for (const bucket of perPromptBuckets) {
         if (round >= bucket.length) continue;
@@ -365,7 +321,7 @@
       round++;
     }
 
-    // 如因艺人限额未满 30 首，放宽限额补齐
+    // 放宽同一艺人上限补齐到 30 首
     if (finalTracks.length < MAX_RECOMMEND) {
       for (const bucket of perPromptBuckets) {
         for (const t of bucket) {
@@ -387,8 +343,9 @@
 
   window.TVD_PROMPTS = {
     MAX_RECOMMEND,
-    SUGGESTED_PROMPTS,
+    GLOBAL_GENRE_CHIPS,
+    SUGGESTED_PROMPTS: GLOBAL_GENRE_CHIPS,
     recommendByPrompts,
-    expandPrompt,
+    colorForGenreLabel,
   };
 })();
