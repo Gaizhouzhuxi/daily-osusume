@@ -187,6 +187,100 @@
       .replace(/"/g, "&quot;");
   }
 
+  const IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
+
+  function extractNeteaseSongId(url) {
+    const m = String(url || "").match(/[?&]id=(\d+)/);
+    return m ? m[1] : "";
+  }
+
+  function extractQQSongMid(url) {
+    const m = String(url || "").match(/songDetail\/([A-Za-z0-9]+)/);
+    return m ? m[1] : "";
+  }
+
+  function launchMobileAppWithFallback(appScheme, fallbackUrl, appName) {
+    let jumped = false;
+    const onHide = () => {
+      if (document.hidden) {
+        jumped = true;
+        cleanup();
+      }
+    };
+    const onPageHide = () => {
+      jumped = true;
+      cleanup();
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      if (!jumped && !document.hidden && fallbackUrl) {
+        showToast(`未检测到${appName} App，正在打开网页版…`);
+        window.location.href = fallbackUrl;
+      }
+    }, 1700);
+
+    function cleanup() {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onPageHide);
+    }
+
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onPageHide);
+    window.location.href = appScheme;
+  }
+
+  function openPlatformLink(platform, track) {
+    if (!track) return;
+    const links = track.links || {};
+    const keyword = `${track.title || ""} ${String(track.artist || "").split("/")[0].trim()}`.trim();
+    const encodedKw = encodeURIComponent(keyword);
+
+    // 桌面端保持直接新标签页打开网页版
+    if (!IS_MOBILE) {
+      const desktopUrl = links[platform];
+      if (desktopUrl) window.open(desktopUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    // 手机端：Apple Music 由系统 Universal Links 自动唤起
+    if (platform === "apple") {
+      if (links.apple) window.location.href = links.apple;
+      return;
+    }
+
+    // 手机端：网易云音乐 App 唤起（支持单曲直达 & 搜索直达）
+    if (platform === "netease") {
+      const songId = extractNeteaseSongId(links.netease);
+      const scheme = songId
+        ? `orpheus://song/${songId}`
+        : `orpheus://search?keyword=${encodedKw}`;
+      const fallback = songId
+        ? `https://y.music.163.com/m/song?id=${songId}`
+        : `https://y.music.163.com/m/search?s=${encodedKw}&type=1`;
+      launchMobileAppWithFallback(scheme, fallback, "网易云音乐");
+      return;
+    }
+
+    // 手机端：QQ 音乐 App 唤起（支持单曲直达 & 搜索直达）
+    if (platform === "qq") {
+      const mid = extractQQSongMid(links.qq);
+      if (mid) {
+        const playPayload = encodeURIComponent(
+          JSON.stringify({ song: [{ type: "0", songmid: mid }], action: "play" })
+        );
+        const scheme = `qqmusic://qq.com/media/playSonglist?p=${playPayload}`;
+        const fallback = `https://i.y.qq.com/v8/playsong.html?songmid=${mid}`;
+        launchMobileAppWithFallback(scheme, fallback, "QQ 音乐");
+      } else {
+        const searchPayload = encodeURIComponent(JSON.stringify({ key: keyword }));
+        const scheme = `qqmusic://qq.com/other/search?p=${searchPayload}`;
+        const fallback = `https://y.qq.com/n/ryqq/search?w=${encodedKw}`;
+        launchMobileAppWithFallback(scheme, fallback, "QQ 音乐");
+      }
+    }
+  }
+
   function formatTime(sec) {
     if (!Number.isFinite(sec) || sec < 0) return "0:00";
     const m = Math.floor(sec / 60);
@@ -926,13 +1020,13 @@
           </button>
         </div>
         <div class="detail-links">
-          <a class="ext-link-pill" href="${escapeHtml(links.apple || "#")}" target="_blank" rel="noopener noreferrer">
+          <a class="ext-link-pill" data-ext-platform="apple" data-key="${escapeHtml(trackKey)}" href="${escapeHtml(links.apple || "#")}" target="_blank" rel="noopener noreferrer">
             <span class="dot dot-apple"></span>Apple Music
           </a>
-          <a class="ext-link-pill" href="${escapeHtml(links.netease || "#")}" target="_blank" rel="noopener noreferrer">
+          <a class="ext-link-pill" data-ext-platform="netease" data-key="${escapeHtml(trackKey)}" href="${escapeHtml(links.netease || "#")}" target="_blank" rel="noopener noreferrer">
             <span class="dot dot-netease"></span>网易云音乐
           </a>
-          <a class="ext-link-pill" href="${escapeHtml(links.qq || "#")}" target="_blank" rel="noopener noreferrer">
+          <a class="ext-link-pill" data-ext-platform="qq" data-key="${escapeHtml(trackKey)}" href="${escapeHtml(links.qq || "#")}" target="_blank" rel="noopener noreferrer">
             <span class="dot dot-qq"></span>QQ 音乐
           </a>
         </div>
@@ -991,10 +1085,11 @@
     els.btnPlayerFav.style.color = isFav ? "#fa243c" : "";
 
     const links = track.links || {};
+    const tKey = escapeHtml(track.track_key);
     els.playerExtLinks.innerHTML = `
-      <a class="ext-dot-link" href="${escapeHtml(links.apple || "#")}" target="_blank" rel="noopener noreferrer" title="Apple Music"><span class="dot dot-apple"></span></a>
-      <a class="ext-dot-link" href="${escapeHtml(links.netease || "#")}" target="_blank" rel="noopener noreferrer" title="网易云音乐"><span class="dot dot-netease"></span></a>
-      <a class="ext-dot-link" href="${escapeHtml(links.qq || "#")}" target="_blank" rel="noopener noreferrer" title="QQ 音乐"><span class="dot dot-qq"></span></a>
+      <a class="ext-dot-link" data-ext-platform="apple" data-key="${tKey}" href="${escapeHtml(links.apple || "#")}" target="_blank" rel="noopener noreferrer" title="Apple Music"><span class="dot dot-apple"></span></a>
+      <a class="ext-dot-link" data-ext-platform="netease" data-key="${tKey}" href="${escapeHtml(links.netease || "#")}" target="_blank" rel="noopener noreferrer" title="网易云音乐"><span class="dot dot-netease"></span></a>
+      <a class="ext-dot-link" data-ext-platform="qq" data-key="${tKey}" href="${escapeHtml(links.qq || "#")}" target="_blank" rel="noopener noreferrer" title="QQ 音乐"><span class="dot dot-qq"></span></a>
     `;
   }
 
@@ -1383,6 +1478,16 @@
       } else if (action === "detail") {
         openDetailModal(key);
       }
+    });
+
+    // 手机端三平台链接点击拦截：优先唤起网易云音乐 / QQ 音乐原生 App
+    document.addEventListener("click", (e) => {
+      const extLink = e.target.closest("[data-ext-platform]");
+      if (!extLink || !IS_MOBILE) return;
+      e.preventDefault();
+      const platform = extLink.dataset.extPlatform;
+      const track = findTrackByKey(extLink.dataset.key);
+      if (track) openPlatformLink(platform, track);
     });
 
     // 曲目详情弹窗事件
