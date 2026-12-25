@@ -1,11 +1,21 @@
 /**
- * TOKYO VINYL DAILY · 前端交互核心（动静双模式自适应）
- * - 本地/云端 Python 全栈模式：自动调用 /api/* 实时接口
- * - 静态托管模式（GitHub Pages / Cloudflare Pages / Vercel）：自动无缝读取 ./static-data/*.json
+ * Tokyo Vinyl Daily · Apple Music 大封面极简交互核心（动静双模式自适应）
  */
 (function () {
   const FAV_STORAGE_KEY = "tvd_favorites_v1";
   const LISTENED_STORAGE_KEY = "tvd_listened_v1";
+  const LAYOUT_STORAGE_KEY = "tvd_layout_v1";
+
+  const FALLBACK_COVER_SVG =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23202026'/%3E%3Ctext x='50' y='59' text-anchor='middle' fill='%23fa243c' font-size='32' font-family='sans-serif'%3E♪%3C/text%3E%3C/svg%3E";
+
+  const SHORT_GENRE_LABELS = {
+    citypop: "City Pop",
+    j_rnb: "R&B",
+    j_jazz: "Jazz",
+    jpop: "J-Pop",
+    anisong: "动漫",
+  };
 
   const state = {
     staticMode: false,
@@ -16,6 +26,7 @@
     playlist: null,
     archives: [],
     view: "daily", // 'daily' | 'favorites'
+    layout: loadPlainStorage(LAYOUT_STORAGE_KEY, "grid"), // 'grid' | 'list'
     genre: "all",
     source: "all", // 'all' | 'resonance' | 'apple' | 'netease' | 'qq'
     mood: "all",
@@ -27,41 +38,33 @@
     isPlaying: false,
     posterTheme: "dark",
     loading: false,
+    detailKey: null,
   };
 
   const $ = (id) => document.getElementById(id);
   const audio = $("audioEl");
   const els = {
+    ambientArtwork: $("ambientArtwork"),
     brandHome: $("brandHome"),
     btnArchive: $("btnArchive"),
     btnPoster: $("btnPoster"),
     btnExport: $("btnExport"),
     btnRefresh: $("btnRefresh"),
-    refreshIcon: $("refreshIcon"),
     refreshLabel: $("refreshLabel"),
     archiveCount: $("archiveCount"),
+    archiveSubtitle: $("archiveSubtitle"),
 
+    heroCoverBtn: $("heroCoverBtn"),
+    heroCoverImg: $("heroCoverImg"),
+    heroPlayBadge: $("heroPlayBadge"),
     issueDateTag: $("issueDateTag"),
-    aiBadge: $("aiBadge"),
-    scheduleBadge: $("scheduleBadge"),
+    heroSubMeta: $("heroSubMeta"),
     playlistTitle: $("playlistTitle"),
-    playlistSubtitle: $("playlistSubtitle"),
-    playlistEditorial: $("playlistEditorial"),
-
-    statApple: $("statApple"),
-    statNetease: $("statNetease"),
-    statQQ: $("statQQ"),
-    statResonance: $("statResonance"),
-    statPreview: $("statPreview"),
-
+    heroFeaturedLine: $("heroFeaturedLine"),
     btnPlayAll: $("btnPlayAll"),
     btnPrevDate: $("btnPrevDate"),
     btnNextDate: $("btnNextDate"),
     datePickerInline: $("datePickerInline"),
-
-    heroTurntable: $("heroTurntable"),
-    heroVinylCover: $("heroVinylCover"),
-    heroSpinTitle: $("heroSpinTitle"),
 
     dailyCountBadge: $("dailyCountBadge"),
     favCountBadge: $("favCountBadge"),
@@ -69,17 +72,17 @@
     genreChips: $("genreChips"),
     sourceChips: $("sourceChips"),
     moodChips: $("moodChips"),
-
+    btnToggleFilters: $("btnToggleFilters"),
+    advancedFilters: $("advancedFilters"),
+    activeFilterDot: $("activeFilterDot"),
     listSummaryText: $("listSummaryText"),
-    listenedProgress: $("listenedProgress"),
     btnResetFilters: $("btnResetFilters"),
     trackList: $("trackList"),
 
-    miniVinyl: $("miniVinyl"),
+    playerMetaBtn: $("playerMetaBtn"),
     playerCover: $("playerCover"),
     playerTitle: $("playerTitle"),
     playerArtist: $("playerArtist"),
-    playerPreviewBadge: $("playerPreviewBadge"),
     btnPrevTrack: $("btnPrevTrack"),
     btnPlayPause: $("btnPlayPause"),
     btnNextTrack: $("btnNextTrack"),
@@ -89,6 +92,11 @@
     volumeBar: $("volumeBar"),
     btnPlayerFav: $("btnPlayerFav"),
     playerExtLinks: $("playerExtLinks"),
+
+    detailBackdrop: $("detailBackdrop"),
+    btnCloseDetail: $("btnCloseDetail"),
+    detailBgBlur: $("detailBgBlur"),
+    detailBody: $("detailBody"),
 
     archiveBackdrop: $("archiveBackdrop"),
     archiveDrawer: $("archiveDrawer"),
@@ -121,9 +129,25 @@
     }
   }
 
+  function loadPlainStorage(key, fallback) {
+    try {
+      return localStorage.getItem(key) || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
   function saveJsonStorage(key, val) {
     try {
       localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      // ignore
+    }
+  }
+
+  function savePlainStorage(key, val) {
+    try {
+      localStorage.setItem(key, val);
     } catch {
       // ignore
     }
@@ -134,7 +158,7 @@
     els.toast.textContent = msg;
     els.toast.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
+    toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2400);
   }
 
   function escapeHtml(str) {
@@ -166,19 +190,26 @@
     return (
       list.find((g) => g.id === genreId) || {
         id: genreId,
-        label: genreId,
-        accent: "#e2a858",
+        label: SHORT_GENRE_LABELS[genreId] || genreId,
+        accent: "#fa243c",
       }
     );
+  }
+
+  function getShortGenreLabel(genreId) {
+    return SHORT_GENRE_LABELS[genreId] || getGenreMeta(genreId).label;
+  }
+
+  function setAmbientCover(url) {
+    if (!url) return;
+    els.ambientArtwork.style.backgroundImage = `url("${url.replace(/"/g, "%22")}")`;
   }
 
   async function apiFetch(url, options) {
     const res = await fetch(url, options);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const ct = (res.headers.get("content-type") || "").toLowerCase();
-    if (!ct.includes("application/json")) {
-      throw new Error("Non-JSON response");
-    }
+    if (!ct.includes("application/json")) throw new Error("Non-JSON response");
     return res.json();
   }
 
@@ -191,23 +222,31 @@
   function setLoadingState(loading, message) {
     state.loading = loading;
     els.btnRefresh.disabled = loading;
-    els.refreshLabel.textContent = loading ? "加载中..." : state.staticMode ? "漫游换一批" : "换一批";
+    els.refreshLabel.textContent = loading ? "加载中" : "换一批";
     if (loading) {
       els.trackList.innerHTML = `
         <div class="loading-card">
           <div class="spinner"></div>
-          <div>${escapeHtml(message || "正在从 Apple Music、网易云、QQ 音乐三端聚合日系精选...")}</div>
+          <div>${escapeHtml(message || "正在加载今日精选…")}</div>
         </div>
       `;
     }
   }
 
+  function applyLayoutClass() {
+    const isList = state.layout === "list";
+    els.trackList.classList.toggle("is-list", isList);
+    document.querySelectorAll(".layout-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.layout === state.layout);
+    });
+  }
+
   async function init() {
     audio.volume = Number(els.volumeBar.value || 0.85);
+    applyLayoutClass();
     bindEvents();
     updateFavBadge();
 
-    // 自动探测后端动态 API；若在静态托管环境则无缝切入静态模式
     try {
       const meta = await apiFetch("./api/meta");
       state.staticMode = false;
@@ -219,7 +258,7 @@
         state.meta = staticMeta;
         state.archives = staticMeta.archives || [];
       } catch (err) {
-        els.trackList.innerHTML = `<div class="empty-state">数据初始化失败：${escapeHtml(err.message)}</div>`;
+        els.trackList.innerHTML = `<div class="empty-state">加载失败：${escapeHtml(err.message)}</div>`;
         return;
       }
     }
@@ -228,11 +267,8 @@
     state.currentDate = state.meta.today;
     els.datePickerInline.value = state.meta.today;
     els.archiveDateInput.value = state.meta.today;
-    els.scheduleBadge.textContent = `每日 ${state.meta.refresh_schedule || "08:00"} 自动更新`;
-    els.refreshLabel.textContent = state.staticMode ? "漫游换一批" : "换一批";
-    if (state.staticMode) {
-      els.btnRefresh.title = "从历期日系曲库池随机抽取 15 首五大流派漫游歌单";
-    }
+    els.archiveSubtitle.textContent = `每日 ${state.meta.refresh_schedule || "08:00"} 自动更新`;
+    els.refreshLabel.textContent = "换一批";
 
     renderStaticChips();
 
@@ -253,20 +289,20 @@
   function renderStaticChips() {
     const genres = (state.meta && state.meta.genres) || [];
     els.genreChips.innerHTML =
-      `<button class="chip active" data-genre="all" type="button">全部流派</button>` +
+      `<button class="chip active" data-genre="all" type="button">全部</button>` +
       genres
         .map(
           (g) => `
         <button class="chip" data-genre="${g.id}" type="button">
           <span class="genre-dot" style="background:${g.accent}"></span>
-          <span>${escapeHtml(g.label)}</span>
+          <span>${escapeHtml(getShortGenreLabel(g.id))}</span>
         </button>`
         )
         .join("");
 
     const moods = (state.meta && state.meta.moods) || [];
     els.moodChips.innerHTML =
-      `<button class="chip active" data-mood="all" type="button">全部氛围</button>` +
+      `<button class="chip active" data-mood="all" type="button">全部</button>` +
       moods
         .map(
           (m) => `<button class="chip" data-mood="${escapeHtml(m)}" type="button">${escapeHtml(m)}</button>`
@@ -275,7 +311,7 @@
   }
 
   async function loadPlaylist(dateStr, fallbackLatest) {
-    setLoadingState(true, `正在加载 ${dateStr} 的三平台日系推荐歌单...`);
+    setLoadingState(true, `加载 ${dateStr} 精选…`);
     try {
       let data;
       if (state.staticMode) {
@@ -285,7 +321,7 @@
           if (fallbackLatest) {
             data = await staticJsonFetch("./static-data/latest.json");
           } else {
-            showToast(`${dateStr} 尚未归档，可从「往期日历」查看已发布期数`);
+            showToast(`${dateStr} 尚未归档`);
             renderTracks();
             return;
           }
@@ -305,11 +341,7 @@
         renderArchives();
       }
     } catch (err) {
-      els.trackList.innerHTML = `
-        <div class="empty-state">
-          加载歌单失败：${escapeHtml(err.message)}。请稍后重试。
-        </div>
-      `;
+      els.trackList.innerHTML = `<div class="empty-state">加载失败：${escapeHtml(err.message)}</div>`;
     } finally {
       setLoadingState(false);
     }
@@ -356,14 +388,14 @@
     const finalTracks = shuffleArray(picked).map((t, idx) => ({ ...t, position: idx + 1 }));
     state.playlist = {
       ...state.playlist,
-      title: "深夜唱片店 · 曲库随机漫游",
-      subtitle: "Tokyo Vinyl Roaming Mix",
-      editorial_note: `从历期三端日系精选曲库（共 ${basePool.length} 首）按五大流派重新混排的 15 首漫游歌单，点击左上角品牌可随时回到今日原版。`,
+      title: "曲库漫游精选",
+      subtitle: "Roaming Mix",
+      editorial_note: `从历期曲库（${basePool.length} 首）随机重排`,
       tracks: finalTracks,
     };
     renderHero();
     renderTracks();
-    showToast("已为你从曲库重新抽取 15 首五大流派漫游歌单");
+    showToast("已随机切换 15 首精选");
   }
 
   async function refreshCurrentPlaylist() {
@@ -372,7 +404,7 @@
       buildStaticRoamPlaylist();
       return;
     }
-    setLoadingState(true, "正在实时重新采集 Apple Music / 网易云 / QQ 音乐 并生成新一轮精选...");
+    setLoadingState(true, "正在重新采集三端推荐…");
     try {
       const data = await apiFetch("./api/playlist/refresh", {
         method: "POST",
@@ -383,7 +415,7 @@
       renderHero();
       renderTracks();
       loadArchives();
-      showToast("已从三平台重新聚合 15 首日系精选");
+      showToast("已更新今日 15 首精选");
     } catch (err) {
       showToast("刷新失败：" + err.message);
       renderTracks();
@@ -407,38 +439,33 @@
     const pl = state.playlist;
     if (!pl) return;
 
-    els.issueDateTag.textContent = `VOL. ${pl.date.replace(/-/g, ".")}`;
-    els.playlistTitle.textContent = pl.title;
-    els.playlistSubtitle.textContent = pl.subtitle;
-    els.playlistEditorial.textContent = pl.editorial_note;
-
-    if (pl.ai_powered) {
-      els.aiBadge.textContent = "✦ Gemini AI 乐评已启用";
-      els.aiBadge.classList.add("is-ai");
-    } else {
-      els.aiBadge.textContent = "东京电台乐评引擎";
-      els.aiBadge.classList.remove("is-ai");
-    }
-
+    const tracks = pl.tracks || [];
     const st = pl.source_stats || {};
-    els.statApple.textContent = st.apple && st.apple.ok ? `${st.apple.count} 首` : "缓存";
-    els.statNetease.textContent = st.netease && st.netease.ok ? `${st.netease.count} 首` : "缓存";
-    els.statQQ.textContent = st.qq && st.qq.ok ? `${st.qq.count} 首` : "缓存";
-    els.statResonance.textContent = String(st.resonance_tracks ?? 0);
-    els.statPreview.textContent = String(st.playable_previews ?? 0);
+    const resonance = st.resonance_tracks ?? tracks.filter((t) => (t.sources || []).length >= 2).length;
 
-    els.dailyCountBadge.textContent = String((pl.tracks || []).length);
+    els.issueDateTag.textContent = pl.date.replace(/-/g, ".");
+    els.heroSubMeta.textContent = `${tracks.length} 首 · 共振 ${resonance}`;
+    els.playlistTitle.textContent = pl.title;
+    els.dailyCountBadge.textContent = String(tracks.length);
 
-    if (!state.playingKey) {
-      const lead = (pl.tracks || []).find((t) => t.cover_url) || (pl.tracks || [])[0];
-      if (lead) {
-        if (lead.cover_url) {
-          els.heroVinylCover.src = lead.cover_url;
-          els.playerCover.src = lead.cover_url;
+    const activeTrack =
+      (state.playingKey && findTrackByKey(state.playingKey)) ||
+      tracks.find((t) => t.cover_url) ||
+      tracks[0];
+
+    if (activeTrack) {
+      if (activeTrack.cover_url) {
+        els.heroCoverImg.src = activeTrack.cover_url;
+        setAmbientCover(activeTrack.cover_url);
+        if (!state.playingKey) {
+          els.playerCover.src = activeTrack.cover_url;
         }
-        els.heroSpinTitle.textContent = `今日主打 · ${lead.title} — ${lead.artist}`;
       }
+      els.heroFeaturedLine.textContent = `${activeTrack.title} — ${activeTrack.artist}`;
     }
+
+    els.heroCoverBtn.classList.toggle("is-playing", Boolean(state.playingKey && state.isPlaying));
+    els.heroPlayBadge.textContent = state.playingKey && state.isPlaying ? "❚❚" : "▶";
   }
 
   function getActiveSourceTracks() {
@@ -468,137 +495,123 @@
     });
   }
 
+  function updateFilterIndicator() {
+    const hasAdv = state.source !== "all" || state.mood !== "all";
+    const hasAny = hasAdv || state.genre !== "all" || state.query.trim() !== "";
+    els.activeFilterDot.hidden = !hasAdv;
+    els.btnResetFilters.hidden = !hasAny;
+  }
+
   function renderTracks() {
     const allTracks = getActiveSourceTracks();
     const filtered = getFilteredTracks();
     state.queue = filtered;
+    updateFilterIndicator();
 
-    const hasFilters =
-      state.genre !== "all" || state.source !== "all" || state.mood !== "all" || state.query.trim() !== "";
-    els.btnResetFilters.hidden = !hasFilters;
-
-    if (state.view === "favorites") {
-      els.listSummaryText.textContent = `红心收藏夹 · 共 ${allTracks.length} 首（当前显示 ${filtered.length} 首）`;
-    } else {
-      els.listSummaryText.textContent = `${state.currentDate} 三端综合精选 · 共 ${allTracks.length} 首（当前显示 ${filtered.length} 首）`;
-    }
-
-    const dailyTracks = (state.playlist && state.playlist.tracks) || [];
-    const listenedCount = dailyTracks.filter((t) => state.listened[t.track_key]).length;
-    els.listenedProgress.textContent = `今日已听 ${listenedCount} / ${dailyTracks.length}`;
+    els.listSummaryText.textContent =
+      filtered.length === allTracks.length ? `${allTracks.length} 首` : `${filtered.length} / ${allTracks.length} 首`;
 
     if (filtered.length === 0) {
       els.trackList.innerHTML = `
         <div class="empty-state">
           ${
             state.view === "favorites" && allTracks.length === 0
-              ? "你的红心收藏夹还是空的，点击歌曲卡片右侧的 ♡ 即可收藏心头好。"
-              : "当前筛选条件下没有匹配曲目，试试切换流派或清空搜索关键词。"
+              ? "还没有收藏歌曲，点击封面上的 ♡ 即可收藏"
+              : "没有匹配的曲目"
           }
         </div>
       `;
       return;
     }
 
-    els.trackList.innerHTML = filtered.map((t, idx) => renderTrackCard(t, idx)).join("");
+    applyLayoutClass();
+    if (state.layout === "list") {
+      els.trackList.innerHTML = filtered.map((t, idx) => renderTrackRow(t, idx)).join("");
+    } else {
+      els.trackList.innerHTML = filtered.map((t, idx) => renderAlbumCard(t, idx)).join("");
+    }
   }
 
-  function renderTrackCard(track, idx) {
+  function renderAlbumCard(track) {
     const gMeta = getGenreMeta(track.genre);
-    const isPlaying = state.playingKey === track.track_key && state.isPlaying;
     const isCurrent = state.playingKey === track.track_key;
+    const isPlaying = isCurrent && state.isPlaying;
     const isFav = Boolean(state.favorites[track.track_key]);
-    const isListened = Boolean(state.listened[track.track_key]);
-    const srcs = track.sources || [];
-    const ranks = track.source_ranks || {};
-    const links = track.links || {};
-
-    const resonanceHtml =
-      srcs.length >= 3
-        ? `<span class="resonance-badge">✦ 三平台共振</span>`
-        : srcs.length === 2
-        ? `<span class="resonance-badge">✦ 双平台共振</span>`
-        : "";
-
-    const animeHtml = track.anime_title
-      ? `<span class="anime-tag">${escapeHtml(track.anime_title)}</span>`
-      : "";
-
-    const srcBadgesHtml = srcs
-      .map((s) => {
-        const label = s === "apple" ? "Apple" : s === "netease" ? "网易云" : "QQ";
-        const info = ranks[s];
-        const tip = info ? `${info.chart} #${info.rank}` : label;
-        return `<span class="src-badge" title="${escapeHtml(tip)}"><span class="dot dot-${s}"></span>${label}</span>`;
-      })
-      .join("");
-
-    const moodsHtml = (track.moods || [])
-      .map((m) => `<span class="mood-pill"># ${escapeHtml(m)}</span>`)
-      .join("");
+    const isTripleResonance = (track.sources || []).length >= 3;
 
     const coverHtml = track.cover_url
       ? `<img src="${escapeHtml(track.cover_url)}" alt="${escapeHtml(track.title)}" loading="lazy" />`
       : `<div class="cover-fallback">♪</div>`;
 
-    const indexCell = isPlaying
-      ? `<div class="eq-bars" aria-label="播放中"><span></span><span></span><span></span></div>`
-      : `<span>${String(track.position || idx + 1).padStart(2, "0")}</span>`;
+    const cornerBadge = isTripleResonance
+      ? `<span class="art-corner-badge is-resonance" title="三平台共振">✦</span>`
+      : "";
+
+    const eqBadge = isPlaying
+      ? `<span class="art-eq-badge" aria-label="播放中"><span></span><span></span><span></span></span>`
+      : "";
 
     return `
-      <article class="track-card ${isCurrent ? "is-playing" : ""} ${isListened ? "is-listened" : ""}" data-key="${escapeHtml(track.track_key)}">
-        <div class="track-index">${indexCell}</div>
-
-        <button class="cover-btn" data-action="play" data-key="${escapeHtml(track.track_key)}" type="button" title="${track.preview_url ? "播放 30 秒官方试听" : "暂无试听片段，可点击右侧直达完整版"}">
+      <article class="album-card ${isCurrent ? "is-playing" : ""}" data-action="detail" data-key="${escapeHtml(track.track_key)}">
+        <div class="album-art-wrap">
           ${coverHtml}
-          <span class="cover-play-overlay">
-            <span class="cover-play-circle">${isPlaying ? "❚❚" : "▶"}</span>
-          </span>
-        </button>
-
-        <div class="track-main">
-          <div class="track-header-line">
-            <h3 class="track-title">${escapeHtml(track.title)}</h3>
-            <span class="genre-tag" style="color:${gMeta.accent}">${escapeHtml(gMeta.label)}</span>
-            ${animeHtml}
-            ${resonanceHtml}
-          </div>
-
-          <div class="track-subline">
-            <span class="track-artist">${escapeHtml(track.artist)}</span>
-            ${track.album ? `<span class="sep-dot">·</span><span class="track-album">${escapeHtml(track.album)}</span>` : ""}
-            ${track.release_year ? `<span class="sep-dot">·</span><span class="track-album">${escapeHtml(track.release_year)}</span>` : ""}
-          </div>
-
-          <p class="track-review">${escapeHtml(track.review_text || "")}</p>
-
-          <div class="track-meta-footer">
-            ${track.arrangement_note ? `<span class="arrangement-pill">${escapeHtml(track.arrangement_note)}</span>` : ""}
-            ${moodsHtml}
-            <div class="source-badges">${srcBadgesHtml}</div>
+          ${cornerBadge}
+          ${eqBadge}
+          <div class="art-hover-bar">
+            <button class="art-play-btn" data-action="play" data-key="${escapeHtml(track.track_key)}" type="button" title="${isPlaying ? "暂停" : "试听"}">
+              ${isPlaying ? "❚❚" : "▶"}
+            </button>
+            <div class="art-mini-actions">
+              <button class="art-circle-btn ${isFav ? "is-fav" : ""}" data-action="fav" data-key="${escapeHtml(track.track_key)}" type="button" title="${isFav ? "取消收藏" : "收藏"}">
+                ${isFav ? "♥" : "♡"}
+              </button>
+              <button class="art-circle-btn" data-action="detail" data-key="${escapeHtml(track.track_key)}" type="button" title="详情与三端链接">
+                ···
+              </button>
+            </div>
           </div>
         </div>
+        <div class="album-meta">
+          <h3 class="album-title" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</h3>
+          <div class="album-artist-row">
+            <span class="album-genre-dot" style="background:${gMeta.accent}" title="${escapeHtml(gMeta.label)}"></span>
+            <span class="album-artist" title="${escapeHtml(track.artist)}">${escapeHtml(track.artist)}</span>
+          </div>
+        </div>
+      </article>
+    `;
+  }
 
-        <div class="track-actions">
-          <div class="action-icons-row">
-            <button class="icon-action-btn ${isListened ? "is-listened" : ""}" data-action="listened" data-key="${escapeHtml(track.track_key)}" type="button" title="${isListened ? "已标记为听过" : "标记为已听"}">
-              ✓
-            </button>
-            <button class="icon-action-btn ${isFav ? "is-fav" : ""}" data-action="fav" data-key="${escapeHtml(track.track_key)}" type="button" title="${isFav ? "取消红心收藏" : "加入红心收藏"}">
-              ${isFav ? "♥" : "♡"}
-            </button>
+  function renderTrackRow(track, idx) {
+    const gMeta = getGenreMeta(track.genre);
+    const isCurrent = state.playingKey === track.track_key;
+    const isPlaying = isCurrent && state.isPlaying;
+    const isFav = Boolean(state.favorites[track.track_key]);
+
+    const coverHtml = track.cover_url
+      ? `<img src="${escapeHtml(track.cover_url)}" alt="${escapeHtml(track.title)}" loading="lazy" />`
+      : `<div class="cover-fallback" style="font-size:20px">♪</div>`;
+
+    return `
+      <article class="track-row ${isCurrent ? "is-playing" : ""}" data-action="detail" data-key="${escapeHtml(track.track_key)}">
+        <div class="row-idx">${isPlaying ? "♪" : String(track.position || idx + 1).padStart(2, "0")}</div>
+        <button class="row-cover" data-action="play" data-key="${escapeHtml(track.track_key)}" type="button" title="试听">
+          ${coverHtml}
+        </button>
+        <div class="row-main">
+          <div class="row-title">${escapeHtml(track.title)}</div>
+          <div class="row-artist">
+            <span class="genre-dot" style="background:${gMeta.accent};display:inline-block;margin-right:5px;vertical-align:middle"></span>${escapeHtml(track.artist)}
           </div>
-          <div class="platform-links-row">
-            <a class="ext-link ${links.apple_direct ? "is-direct" : ""}" href="${escapeHtml(links.apple || "#")}" target="_blank" rel="noopener noreferrer" title="在 Apple Music 打开">
-              <span class="dot dot-apple"></span>Apple
-            </a>
-            <a class="ext-link ${links.netease_direct ? "is-direct" : ""}" href="${escapeHtml(links.netease || "#")}" target="_blank" rel="noopener noreferrer" title="在网易云音乐打开">
-              <span class="dot dot-netease"></span>网易云
-            </a>
-            <a class="ext-link ${links.qq_direct ? "is-direct" : ""}" href="${escapeHtml(links.qq || "#")}" target="_blank" rel="noopener noreferrer" title="在 QQ 音乐打开">
-              <span class="dot dot-qq"></span>QQ
-            </a>
-          </div>
+        </div>
+        <div class="row-album">${escapeHtml(track.album || "")}</div>
+        <div class="row-actions">
+          <button class="row-icon-btn ${isFav ? "is-fav" : ""}" data-action="fav" data-key="${escapeHtml(track.track_key)}" type="button" title="收藏">
+            ${isFav ? "♥" : "♡"}
+          </button>
+          <button class="row-icon-btn" data-action="detail" data-key="${escapeHtml(track.track_key)}" type="button" title="详情">
+            ···
+          </button>
         </div>
       </article>
     `;
@@ -612,13 +625,100 @@
     return state.favorites[key] || null;
   }
 
+  function openDetailModal(trackKey) {
+    const track = findTrackByKey(trackKey);
+    if (!track) return;
+    state.detailKey = trackKey;
+    const gMeta = getGenreMeta(track.genre);
+    const isPlaying = state.playingKey === trackKey && state.isPlaying;
+    const isFav = Boolean(state.favorites[trackKey]);
+    const srcs = track.sources || [];
+    const ranks = track.source_ranks || {};
+    const links = track.links || {};
+
+    els.detailBgBlur.style.backgroundImage = track.cover_url
+      ? `url("${track.cover_url.replace(/"/g, "%22")}")`
+      : "none";
+
+    const resonanceTag =
+      srcs.length >= 3
+        ? `<span class="detail-tag is-resonance">✦ 三平台共振</span>`
+        : srcs.length === 2
+        ? `<span class="detail-tag is-resonance">✦ 双平台共振</span>`
+        : "";
+
+    const animeTag = track.anime_title
+      ? `<span class="detail-tag is-anime">${escapeHtml(track.anime_title)}</span>`
+      : "";
+
+    const moodTags = (track.moods || [])
+      .map((m) => `<span class="detail-tag"># ${escapeHtml(m)}</span>`)
+      .join("");
+
+    const rankTips = srcs
+      .map((s) => {
+        const name = s === "apple" ? "Apple" : s === "netease" ? "网易云" : "QQ";
+        const info = ranks[s];
+        return info ? `${name} #${info.rank}` : name;
+      })
+      .join(" · ");
+
+    els.detailBody.innerHTML = `
+      <div class="detail-cover">
+        <img src="${escapeHtml(track.cover_url || FALLBACK_COVER_SVG)}" alt="${escapeHtml(track.title)}" />
+      </div>
+      <div class="detail-info">
+        <div class="detail-tags">
+          <span class="detail-tag" style="color:${gMeta.accent}">${escapeHtml(gMeta.label)}</span>
+          ${animeTag}
+          ${resonanceTag}
+          ${moodTags}
+        </div>
+        <h2 class="detail-title" id="detailTitle">${escapeHtml(track.title)}</h2>
+        <div class="detail-artist-line">
+          ${escapeHtml(track.artist)}${track.album ? ` · ${escapeHtml(track.album)}` : ""}${track.release_year ? ` (${escapeHtml(track.release_year)})` : ""}
+        </div>
+        ${track.review_text ? `<p class="detail-review">${escapeHtml(track.review_text)}</p>` : ""}
+        <div class="detail-arrangement">
+          ${track.arrangement_note ? escapeHtml(track.arrangement_note) : ""}${rankTips ? `${track.arrangement_note ? " · " : ""}${escapeHtml(rankTips)}` : ""}
+        </div>
+        <div class="detail-actions">
+          <button class="btn-play-all" data-detail-action="play" data-key="${escapeHtml(trackKey)}" type="button">
+            <span>${isPlaying ? "❚❚ 暂停试听" : "▶ 试听 30s"}</span>
+          </button>
+          <button class="btn-ghost" data-detail-action="fav" data-key="${escapeHtml(trackKey)}" type="button">
+            <span>${isFav ? "♥ 已收藏" : "♡ 收藏"}</span>
+          </button>
+        </div>
+        <div class="detail-links">
+          <a class="ext-link-pill" href="${escapeHtml(links.apple || "#")}" target="_blank" rel="noopener noreferrer">
+            <span class="dot dot-apple"></span>Apple Music
+          </a>
+          <a class="ext-link-pill" href="${escapeHtml(links.netease || "#")}" target="_blank" rel="noopener noreferrer">
+            <span class="dot dot-netease"></span>网易云音乐
+          </a>
+          <a class="ext-link-pill" href="${escapeHtml(links.qq || "#")}" target="_blank" rel="noopener noreferrer">
+            <span class="dot dot-qq"></span>QQ 音乐
+          </a>
+        </div>
+      </div>
+    `;
+
+    els.detailBackdrop.hidden = false;
+  }
+
+  function closeDetailModal() {
+    els.detailBackdrop.hidden = true;
+    state.detailKey = null;
+  }
+
   function playTrack(trackKey) {
     const track = findTrackByKey(trackKey);
     if (!track) return;
 
     if (state.playingKey === trackKey && audio.src) {
       if (audio.paused) {
-        audio.play().catch(() => showToast("浏览器阻止自动播放，请再次点击"));
+        audio.play().catch(() => showToast("请再次点击播放"));
       } else {
         audio.pause();
       }
@@ -626,7 +726,8 @@
     }
 
     if (!track.preview_url) {
-      showToast(`《${track.title}》暂无 30s 试听片段，可点击右侧按钮去三平台听完整版`);
+      showToast("暂无试听片段，已为你打开完整版链接");
+      openDetailModal(trackKey);
       return;
     }
 
@@ -634,40 +735,43 @@
     audio.src = track.preview_url;
     audio.currentTime = 0;
     updatePlayerUI(track);
-    audio.play().catch(() => showToast("音频播放启动失败，请重试"));
+    audio.play().catch(() => showToast("播放启动失败，请重试"));
     renderTracks();
   }
 
   function updatePlayerUI(track) {
     if (!track) return;
     els.playerTitle.textContent = track.title;
-    els.playerArtist.textContent = `${track.artist} · ${getGenreMeta(track.genre).label}`;
-    els.playerPreviewBadge.hidden = false;
+    els.playerArtist.textContent = track.artist;
 
     if (track.cover_url) {
       els.playerCover.src = track.cover_url;
-      els.heroVinylCover.src = track.cover_url;
+      els.heroCoverImg.src = track.cover_url;
+      setAmbientCover(track.cover_url);
     }
-    els.heroSpinTitle.textContent = `正在试听 · ${track.title} — ${track.artist}`;
+    els.heroFeaturedLine.textContent = `${track.title} — ${track.artist}`;
 
     const isFav = Boolean(state.favorites[track.track_key]);
     els.btnPlayerFav.textContent = isFav ? "♥" : "♡";
-    els.btnPlayerFav.style.color = isFav ? "#f06a6a" : "";
+    els.btnPlayerFav.style.color = isFav ? "#fa243c" : "";
 
     const links = track.links || {};
     els.playerExtLinks.innerHTML = `
-      <a class="ext-link" href="${escapeHtml(links.apple || "#")}" target="_blank" rel="noopener noreferrer"><span class="dot dot-apple"></span></a>
-      <a class="ext-link" href="${escapeHtml(links.netease || "#")}" target="_blank" rel="noopener noreferrer"><span class="dot dot-netease"></span></a>
-      <a class="ext-link" href="${escapeHtml(links.qq || "#")}" target="_blank" rel="noopener noreferrer"><span class="dot dot-qq"></span></a>
+      <a class="ext-dot-link" href="${escapeHtml(links.apple || "#")}" target="_blank" rel="noopener noreferrer" title="Apple Music"><span class="dot dot-apple"></span></a>
+      <a class="ext-dot-link" href="${escapeHtml(links.netease || "#")}" target="_blank" rel="noopener noreferrer" title="网易云音乐"><span class="dot dot-netease"></span></a>
+      <a class="ext-dot-link" href="${escapeHtml(links.qq || "#")}" target="_blank" rel="noopener noreferrer" title="QQ 音乐"><span class="dot dot-qq"></span></a>
     `;
   }
 
   function syncPlayingVisuals(playing) {
     state.isPlaying = playing;
     els.btnPlayPause.textContent = playing ? "❚❚" : "▶";
-    els.heroTurntable.classList.toggle("is-playing", playing);
-    els.miniVinyl.classList.toggle("is-playing", playing);
+    els.heroCoverBtn.classList.toggle("is-playing", playing);
+    els.heroPlayBadge.textContent = playing ? "❚❚" : "▶";
     renderTracks();
+    if (state.detailKey && !els.detailBackdrop.hidden) {
+      openDetailModal(state.detailKey);
+    }
   }
 
   function playAdjacent(delta) {
@@ -686,29 +790,22 @@
     if (!track) return;
     if (state.favorites[trackKey]) {
       delete state.favorites[trackKey];
-      showToast(`已从红心收藏移除《${track.title}》`);
+      showToast("已取消收藏");
     } else {
       state.favorites[trackKey] = { ...track, _savedAt: Date.now() };
-      showToast(`已加入红心收藏 ♥《${track.title}》`);
+      showToast("已加入收藏 ♥");
     }
     saveJsonStorage(FAV_STORAGE_KEY, state.favorites);
     updateFavBadge();
-    if (state.playingKey === trackKey) {
-      updatePlayerUI(track);
-    }
+    if (state.playingKey === trackKey) updatePlayerUI(track);
+    if (state.detailKey === trackKey && !els.detailBackdrop.hidden) openDetailModal(trackKey);
     renderTracks();
   }
 
-  function toggleListened(trackKey, forceTrue) {
-    if (forceTrue) {
-      if (state.listened[trackKey]) return;
-      state.listened[trackKey] = true;
-    } else {
-      if (state.listened[trackKey]) delete state.listened[trackKey];
-      else state.listened[trackKey] = true;
-    }
+  function markListened(trackKey) {
+    if (state.listened[trackKey]) return;
+    state.listened[trackKey] = true;
     saveJsonStorage(LISTENED_STORAGE_KEY, state.listened);
-    renderTracks();
   }
 
   function updateFavBadge() {
@@ -727,12 +824,12 @@
         ${
           a.lead_cover
             ? `<img class="archive-thumb" src="${escapeHtml(a.lead_cover)}" alt="" loading="lazy" />`
-            : `<div class="archive-thumb" style="display:flex;align-items:center;justify-content:center;color:#e2a858">♪</div>`
+            : `<div class="archive-thumb" style="display:flex;align-items:center;justify-content:center;color:#fa243c">♪</div>`
         }
         <div class="archive-info">
           <div class="archive-date">${escapeHtml(a.date)}</div>
           <div class="archive-title">${escapeHtml(a.title)}</div>
-          <div class="archive-meta">${a.track_count} 首精选 · ${a.ai_powered ? "AI乐评" : "电台企划"}</div>
+          <div class="archive-meta">${a.track_count} 首</div>
         </div>
       </button>
     `
@@ -755,8 +852,9 @@
   }
 
   function buildPlainExportText() {
-    const tracks = getActiveSourceTracks();
-    return tracks.map((t) => `${t.title} - ${t.artist}`).join("\n");
+    return getActiveSourceTracks()
+      .map((t) => `${t.title} - ${t.artist}`)
+      .join("\n");
   }
 
   function buildMarkdownExportText() {
@@ -764,14 +862,13 @@
     const tracks = getActiveSourceTracks();
     const header =
       state.view === "favorites"
-        ? `# TOKYO VINYL DAILY · 我的红心日系收藏 (${tracks.length} 首)\n\n`
-        : `# ${pl ? pl.title : "TOKYO VINYL DAILY"} (${state.currentDate})\n> ${pl ? pl.editorial_note : ""}\n\n`;
+        ? `# Tokyo Vinyl Daily · 收藏 (${tracks.length} 首)\n\n`
+        : `# ${pl ? pl.title : "Tokyo Vinyl Daily"} (${state.currentDate})\n\n`;
     const body = tracks
       .map((t, i) => {
         const g = getGenreMeta(t.genre).label;
         const anime = t.anime_title ? ` | ${t.anime_title}` : "";
-        const srcs = (t.sources || []).join("/");
-        return `${String(i + 1).padStart(2, "0")}. **${t.title}** — ${t.artist} [${g}${anime}] (${srcs})\n    ${t.review_text || ""}`;
+        return `${String(i + 1).padStart(2, "0")}. **${t.title}** — ${t.artist} [${g}${anime}]\n    ${t.review_text || ""}`;
       })
       .join("\n\n");
     return header + body;
@@ -810,14 +907,12 @@
     a.download = `tokyo-vinyl-daily-${state.currentDate || "playlist"}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast("CSV 歌单已下载");
+    showToast("CSV 已下载");
   }
 
   function openExportModal(open) {
     els.exportBackdrop.hidden = !open;
-    if (open) {
-      els.exportPreview.value = buildPlainExportText();
-    }
+    if (open) els.exportPreview.value = buildPlainExportText();
   }
 
   function copyText(text, okMsg) {
@@ -845,22 +940,21 @@
     if (!state.staticMode) {
       const next = shiftDateStr(state.currentDate, delta);
       if (delta > 0 && state.today && next > state.today) {
-        showToast("已经是最新一期今日歌单了");
+        showToast("已是最新一期");
         return;
       }
       loadPlaylist(next);
       return;
     }
-    // 静态模式按已有归档列表顺滑切换上一期 / 下一期
-    const dates = state.archives.map((a) => a.date); // 降序：最新在 0
+    const dates = state.archives.map((a) => a.date);
     const idx = dates.indexOf(state.currentDate);
     const targetIdx = idx === -1 ? 0 : idx - delta;
     if (targetIdx < 0) {
-      showToast("已经是最新一期日推了");
+      showToast("已是最新一期");
       return;
     }
     if (targetIdx >= dates.length) {
-      showToast("已经是最早一期归档了");
+      showToast("已是最早一期");
       return;
     }
     loadPlaylist(dates[targetIdx]);
@@ -870,27 +964,27 @@
     els.brandHome.addEventListener("click", () => {
       state.view = "daily";
       document.querySelectorAll(".view-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === "daily"));
-      if (state.today) {
-        loadPlaylist(state.today, true);
-      } else {
-        renderTracks();
-      }
+      if (state.today) loadPlaylist(state.today, true);
+      else renderTracks();
     });
 
     els.btnRefresh.addEventListener("click", refreshCurrentPlaylist);
 
-    els.btnPlayAll.addEventListener("click", () => {
-      const firstPlayable = state.queue.find((t) => t.preview_url);
-      if (firstPlayable) {
-        playTrack(firstPlayable.track_key);
-      } else {
-        showToast("当前筛选结果暂无可试听音频");
+    const startPlayAll = () => {
+      if (state.playingKey && audio.src) {
+        playTrack(state.playingKey);
+        return;
       }
-    });
+      const firstPlayable = state.queue.find((t) => t.preview_url);
+      if (firstPlayable) playTrack(firstPlayable.track_key);
+      else showToast("当前列表暂无可试听音频");
+    };
+
+    els.btnPlayAll.addEventListener("click", startPlayAll);
+    els.heroCoverBtn.addEventListener("click", startPlayAll);
 
     els.btnPrevDate.addEventListener("click", () => stepArchiveDate(-1));
     els.btnNextDate.addEventListener("click", () => stepArchiveDate(1));
-
     els.datePickerInline.addEventListener("change", (e) => {
       if (e.target.value) loadPlaylist(e.target.value);
     });
@@ -901,6 +995,20 @@
         document.querySelectorAll(".view-tab").forEach((b) => b.classList.toggle("active", b === btn));
         renderTracks();
       });
+    });
+
+    document.querySelectorAll(".layout-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.layout = btn.dataset.layout;
+        savePlainStorage(LAYOUT_STORAGE_KEY, state.layout);
+        renderTracks();
+      });
+    });
+
+    els.btnToggleFilters.addEventListener("click", () => {
+      const willOpen = els.advancedFilters.hidden;
+      els.advancedFilters.hidden = !willOpen;
+      els.btnToggleFilters.setAttribute("aria-expanded", String(willOpen));
     });
 
     els.genreChips.addEventListener("click", (e) => {
@@ -944,16 +1052,43 @@
       renderTracks();
     });
 
+    // 卡片与列表点击代理（播放 / 收藏 / 详情弹窗）
     els.trackList.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
-      const key = btn.dataset.key;
       const action = btn.dataset.action;
-      if (action === "play") playTrack(key);
-      else if (action === "fav") toggleFavorite(key);
-      else if (action === "listened") toggleListened(key, false);
+      const key = btn.dataset.key;
+      if (action === "play") {
+        e.stopPropagation();
+        playTrack(key);
+      } else if (action === "fav") {
+        e.stopPropagation();
+        toggleFavorite(key);
+      } else if (action === "detail") {
+        openDetailModal(key);
+      }
     });
 
+    // 曲目详情弹窗事件
+    els.btnCloseDetail.addEventListener("click", closeDetailModal);
+    els.detailBackdrop.addEventListener("click", (e) => {
+      if (e.target === els.detailBackdrop) closeDetailModal();
+    });
+    els.detailBody.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-detail-action]");
+      if (!btn) return;
+      const action = btn.dataset.detailAction;
+      const key = btn.dataset.key;
+      if (action === "play") playTrack(key);
+      else if (action === "fav") toggleFavorite(key);
+    });
+
+    els.playerMetaBtn.addEventListener("click", () => {
+      if (state.playingKey) openDetailModal(state.playingKey);
+      else if (state.queue[0]) openDetailModal(state.queue[0].track_key);
+    });
+
+    // 底部播放器
     els.btnPlayPause.addEventListener("click", () => {
       if (!state.playingKey) {
         playAdjacent(0);
@@ -982,7 +1117,7 @@
     audio.addEventListener("play", () => syncPlayingVisuals(true));
     audio.addEventListener("pause", () => syncPlayingVisuals(false));
     audio.addEventListener("ended", () => {
-      if (state.playingKey) toggleListened(state.playingKey, true);
+      if (state.playingKey) markListened(state.playingKey);
       playAdjacent(1);
     });
     audio.addEventListener("timeupdate", () => {
@@ -991,13 +1126,18 @@
       els.timeCurrent.textContent = formatTime(cur);
       els.timeTotal.textContent = formatTime(dur);
       els.seekBar.value = String((cur / dur) * 100);
-      if (cur >= 4 && state.playingKey) {
-        toggleListened(state.playingKey, true);
-      }
+      if (cur >= 4 && state.playingKey) markListened(state.playingKey);
     });
 
     document.addEventListener("keydown", (e) => {
       const tag = (e.target && e.target.tagName) || "";
+      if (e.code === "Escape") {
+        closeDetailModal();
+        openArchiveDrawer(false);
+        openPosterModal(false);
+        openExportModal(false);
+        return;
+      }
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
       if (e.code === "Space") {
         e.preventDefault();
@@ -1009,6 +1149,7 @@
       }
     });
 
+    // 抽屉与弹窗
     els.btnArchive.addEventListener("click", () => openArchiveDrawer(true));
     els.btnCloseArchive.addEventListener("click", () => openArchiveDrawer(false));
     els.archiveBackdrop.addEventListener("click", () => openArchiveDrawer(false));
@@ -1048,9 +1189,9 @@
         a.href = dataUrl;
         a.download = `tokyo-vinyl-daily-${state.currentDate || "poster"}.png`;
         a.click();
-        showToast("高清分享海报已下载");
+        showToast("PNG 海报已下载");
       } catch (err) {
-        showToast("海报导出失败：" + err.message);
+        showToast("导出失败：" + err.message);
       }
     });
 
@@ -1062,12 +1203,12 @@
     els.btnCopyPlain.addEventListener("click", () => {
       const text = buildPlainExportText();
       els.exportPreview.value = text;
-      copyText(text, "已复制「歌名 - 艺人」纯文本，可直接导入歌单工具");
+      copyText(text, "已复制歌单");
     });
     els.btnCopyMarkdown.addEventListener("click", () => {
       const text = buildMarkdownExportText();
       els.exportPreview.value = text;
-      copyText(text, "已复制详细日系乐评歌单");
+      copyText(text, "已复制乐评版");
     });
     els.btnDownloadCsv.addEventListener("click", downloadCsv);
   }

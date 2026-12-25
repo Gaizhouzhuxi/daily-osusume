@@ -3,40 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TOKYO VINYL DAILY · 日本 J-Pop / Jazz / R&B / City Pop / Anisong 每日推荐</title>
-  <meta name="description" content="聚合 Apple Music、网易云音乐、QQ 音乐三端日系推荐，每日精选 15 首 City Pop、日系 R&B、日系 Jazz、优质 J-Pop 与日本动漫 Anisong。" />
+  <title>Tokyo Vinyl Daily · 日系每日精选</title>
+  <meta name="description" content="聚合 Apple Music、网易云音乐、QQ 音乐三端日系推荐，每日精选 15 首 City Pop、R&B、Jazz、J-Pop 与动漫歌曲。" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="grain-overlay" aria-hidden="true"></div>
-  <div class="ambient-glow" aria-hidden="true"></div>
+  <!-- 动态专辑封面虚化背景层（Apple Music 风格） -->
+  <div class="ambient-artwork" id="ambientArtwork" aria-hidden="true"></div>
+  <div class="ambient-scrim" aria-hidden="true"></div>
 
-  <!-- 顶部导航 -->
+  <!-- 顶部毛玻璃极简导航 -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand" id="brandHome" title="回到今日歌单">
-        <span class="brand-disc" aria-hidden="true"></span>
-        <div class="brand-text">
-          <span class="brand-title">TOKYO VINYL DAILY</span>
-          <span class="brand-sub">東京深夜唱片店 · 三端日系每日精选</span>
-        </div>
+      <div class="brand" id="brandHome" title="回到今日精选">
+        <span class="brand-icon" aria-hidden="true">♪</span>
+        <span class="brand-title">Tokyo Vinyl</span>
       </div>
 
       <nav class="topbar-actions" aria-label="快捷功能">
-        <button class="btn-ghost" id="btnArchive" type="button">
+        <button class="btn-ghost" id="btnArchive" type="button" title="往期日历">
           <span class="icon">◷</span>
-          <span>往期日历</span>
+          <span class="btn-label">日历</span>
           <span class="pill-count" id="archiveCount">0</span>
         </button>
-        <button class="btn-ghost" id="btnPoster" type="button">
+        <button class="btn-ghost" id="btnPoster" type="button" title="分享海报">
           <span class="icon">▣</span>
-          <span>分享海报</span>
+          <span class="btn-label">海报</span>
         </button>
-        <button class="btn-ghost" id="btnExport" type="button">
+        <button class="btn-ghost" id="btnExport" type="button" title="导出歌单">
           <span class="icon">⇩</span>
-          <span>复制 / 导出</span>
+          <span class="btn-label">导出</span>
         </button>
-        <button class="btn-accent" id="btnRefresh" type="button" title="从三平台实时重新抓取并换一批">
+        <button class="btn-accent" id="btnRefresh" type="button" title="漫游换一批">
           <span class="icon" id="refreshIcon">↻</span>
           <span id="refreshLabel">换一批</span>
         </button>
@@ -45,146 +43,119 @@
   </header>
 
   <main class="container">
-    <!-- Hero 区域：当期杂志企划 + 互动黑胶唱盘 -->
-    <section class="hero" aria-label="今日歌单导览">
+    <!-- Hero 区域：Apple Music 风格大封面主打 -->
+    <section class="hero" aria-label="今日歌单主打">
+      <button class="hero-cover-btn" id="heroCoverBtn" type="button" title="试听今日主打曲">
+        <img
+          id="heroCoverImg"
+          alt="今日主打专辑封面"
+          src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23202026'/%3E%3Ctext x='50' y='59' text-anchor='middle' fill='%23fa243c' font-size='32' font-family='sans-serif'%3E♪%3C/text%3E%3C/svg%3E"
+        />
+        <span class="hero-cover-overlay" aria-hidden="true">
+          <span class="hero-play-badge" id="heroPlayBadge">▶</span>
+        </span>
+      </button>
+
       <div class="hero-copy">
-        <div class="hero-eyebrow">
-          <span class="issue-tag" id="issueDateTag">VOL. ----.--.--</span>
-          <span class="ai-badge" id="aiBadge">电台乐评引擎</span>
-          <span class="schedule-badge" id="scheduleBadge">每日 08:00 自动更新</span>
+        <div class="hero-meta-line">
+          <span class="issue-tag" id="issueDateTag">----.--.--</span>
+          <span class="meta-dot">·</span>
+          <span class="meta-text" id="heroSubMeta">15 首 · 3 端同步</span>
         </div>
 
-        <h1 class="hero-title" id="playlistTitle">正在连接东京深夜电台...</h1>
-        <p class="hero-subtitle" id="playlistSubtitle">Tokyo Late-Night Vinyl Session</p>
-        <p class="hero-editorial" id="playlistEditorial">
-          正在从 Apple Music、网易云音乐与 QQ 音乐实时采集并跨平台融合今日 15 首日系精选。
-        </p>
-
-        <!-- 三平台实时健康与聚合指标 -->
-        <div class="source-telemetry" id="sourceTelemetry">
-          <div class="tele-pill"><span class="dot dot-apple"></span>Apple Music <strong id="statApple">--</strong></div>
-          <div class="tele-pill"><span class="dot dot-netease"></span>网易云 <strong id="statNetease">--</strong></div>
-          <div class="tele-pill"><span class="dot dot-qq"></span>QQ 音乐 <strong id="statQQ">--</strong></div>
-          <div class="tele-pill tele-resonance">✦ 跨平台共振 <strong id="statResonance">--</strong> 首</div>
-          <div class="tele-pill">♪ 可试听 <strong id="statPreview">--</strong> 首</div>
-        </div>
+        <h1 class="hero-title" id="playlistTitle">正在连接…</h1>
+        <p class="hero-subtitle" id="heroFeaturedLine"></p>
 
         <div class="hero-cta-row">
           <button class="btn-play-all" id="btnPlayAll" type="button">
             <span class="play-triangle">▶</span>
-            <span>顺序试听今日歌单</span>
+            <span>播放全部</span>
           </button>
-          <div class="date-quick-nav">
-            <button class="btn-icon-round" id="btnPrevDate" type="button" title="前一天">‹</button>
-            <input type="date" id="datePickerInline" class="date-input" aria-label="选择歌单日期" />
-            <button class="btn-icon-round" id="btnNextDate" type="button" title="后一天">›</button>
-          </div>
-        </div>
-      </div>
 
-      <!-- 交互式黑胶唱盘 -->
-      <div class="hero-turntable-wrap">
-        <div class="turntable" id="heroTurntable">
-          <div class="turntable-platter">
-            <div class="vinyl-disc" id="heroVinylDisc">
-              <div class="vinyl-grooves"></div>
-              <div class="vinyl-sheen"></div>
-              <div class="vinyl-label">
-                <img id="heroVinylCover" alt="当前唱片封面" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23231e19'/%3E%3Ccircle cx='50' cy='50' r='32' fill='none' stroke='%23e2a858' stroke-width='2' stroke-opacity='0.6'/%3E%3Ctext x='50' y='57' text-anchor='middle' fill='%23e2a858' font-size='26' font-family='serif'%3E♪%3C/text%3E%3C/svg%3E" />
-                <div class="vinyl-spindle"></div>
-              </div>
-            </div>
-          </div>
-          <div class="tonearm" id="heroTonearm" aria-hidden="true">
-            <div class="tonearm-base"></div>
-            <div class="tonearm-rod"></div>
-            <div class="tonearm-head"></div>
-          </div>
-          <div class="turntable-caption">
-            <span class="rpm-badge">33⅓ RPM · STEREO</span>
-            <span class="now-spin-title" id="heroSpinTitle">等待唱针落下</span>
+          <div class="date-quick-nav">
+            <button class="btn-icon-round" id="btnPrevDate" type="button" title="上一期">‹</button>
+            <input type="date" id="datePickerInline" class="date-input" aria-label="选择歌单日期" />
+            <button class="btn-icon-round" id="btnNextDate" type="button" title="下一期">›</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 多维筛选与工具栏 -->
-    <section class="filter-bar" aria-label="筛选与搜索">
-      <div class="filter-top-row">
+    <!-- 极简控制栏：分段切换 + 流派 + 搜索 + 可折叠筛选 -->
+    <section class="controls-bar" aria-label="筛选与搜索">
+      <div class="controls-main">
         <div class="view-tabs" role="tablist">
           <button class="view-tab active" data-view="daily" type="button">
-            当期日推 <span class="tab-badge" id="dailyCountBadge">15</span>
+            今日 <span class="tab-badge" id="dailyCountBadge">15</span>
           </button>
           <button class="view-tab" data-view="favorites" type="button">
-            ♥ 红心收藏 <span class="tab-badge" id="favCountBadge">0</span>
+            收藏 <span class="tab-badge" id="favCountBadge">0</span>
           </button>
         </div>
 
-        <div class="search-box">
-          <span class="search-icon">⌕</span>
-          <input
-            type="search"
-            id="searchInput"
-            placeholder="搜索歌名、艺人、番剧或乐评..."
-            autocomplete="off"
-          />
+        <div class="chip-scroll" id="genreChips"></div>
+
+        <div class="controls-right">
+          <div class="search-box">
+            <span class="search-icon">⌕</span>
+            <input type="search" id="searchInput" placeholder="搜索" autocomplete="off" aria-label="搜索歌名或艺人" />
+          </div>
+
+          <button class="btn-filter-toggle" id="btnToggleFilters" type="button" aria-expanded="false" title="平台与氛围筛选">
+            <span>筛选</span>
+            <span class="filter-dot" id="activeFilterDot" hidden></span>
+          </button>
+
+          <div class="layout-switch" role="group" aria-label="视图切换">
+            <button class="layout-btn active" data-layout="grid" type="button" title="大封面网格">⊞</button>
+            <button class="layout-btn" data-layout="list" type="button" title="紧凑列表">☰</button>
+          </div>
         </div>
       </div>
 
-      <!-- 五大流派筛选 -->
-      <div class="filter-row">
-        <span class="filter-label">流派</span>
-        <div class="chip-group" id="genreChips"></div>
-      </div>
-
-      <!-- 平台来源筛选 -->
-      <div class="filter-row">
-        <span class="filter-label">来源</span>
-        <div class="chip-group" id="sourceChips">
-          <button class="chip active" data-source="all" type="button">全部平台</button>
-          <button class="chip chip-resonance" data-source="resonance" type="button">✦ 多平台共振</button>
-          <button class="chip" data-source="apple" type="button"><span class="dot dot-apple"></span>Apple Music</button>
-          <button class="chip" data-source="netease" type="button"><span class="dot dot-netease"></span>网易云音乐</button>
-          <button class="chip" data-source="qq" type="button"><span class="dot dot-qq"></span>QQ 音乐</button>
+      <!-- 折叠的进阶筛选（来源平台 + 氛围场景） -->
+      <div class="advanced-filters" id="advancedFilters" hidden>
+        <div class="filter-row">
+          <span class="filter-label">平台</span>
+          <div class="chip-group" id="sourceChips">
+            <button class="chip active" data-source="all" type="button">全部</button>
+            <button class="chip chip-resonance" data-source="resonance" type="button">✦ 共振</button>
+            <button class="chip" data-source="apple" type="button"><span class="dot dot-apple"></span>Apple Music</button>
+            <button class="chip" data-source="netease" type="button"><span class="dot dot-netease"></span>网易云</button>
+            <button class="chip" data-source="qq" type="button"><span class="dot dot-qq"></span>QQ 音乐</button>
+          </div>
         </div>
-      </div>
-
-      <!-- 氛围场景筛选 -->
-      <div class="filter-row">
-        <span class="filter-label">氛围</span>
-        <div class="chip-group" id="moodChips"></div>
+        <div class="filter-row">
+          <span class="filter-label">氛围</span>
+          <div class="chip-group" id="moodChips"></div>
+        </div>
+        <div class="filter-actions-inline">
+          <span class="status-hint" id="listSummaryText">15 首</span>
+          <button class="btn-link" id="btnResetFilters" type="button" hidden>清除筛选</button>
+        </div>
       </div>
     </section>
 
-    <!-- 歌单统计提示 -->
-    <div class="list-status-bar">
-      <span id="listSummaryText">正在加载曲目...</span>
-      <div class="list-status-right">
-        <span id="listenedProgress">已听 0 / 15</span>
-        <button class="btn-link" id="btnResetFilters" type="button" hidden>重置筛选</button>
-      </div>
-    </div>
-
-    <!-- 歌曲列表主体 -->
-    <section class="track-list" id="trackList" aria-live="polite"></section>
+    <!-- 专辑大封面展示区（默认网格 / 可切换列表） -->
+    <section class="track-grid" id="trackList" aria-live="polite"></section>
   </main>
 
-  <!-- 底部常驻黑胶试听播放器 -->
-  <aside class="player-dock" id="playerDock" aria-label="黑胶试听播放器">
+  <!-- 底部悬浮磨砂播放条（Apple Music Dock） -->
+  <aside class="player-dock" id="playerDock" aria-label="试听播放器">
     <div class="player-inner">
-      <div class="player-track">
-        <div class="mini-vinyl" id="miniVinyl">
-          <img id="playerCover" alt="播放封面" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23231e19'/%3E%3Ccircle cx='50' cy='50' r='32' fill='none' stroke='%23e2a858' stroke-width='2' stroke-opacity='0.6'/%3E%3Ctext x='50' y='57' text-anchor='middle' fill='%23e2a858' font-size='26' font-family='serif'%3E♪%3C/text%3E%3C/svg%3E" />
-          <span class="mini-vinyl-hole"></span>
+      <button class="player-track" id="playerMetaBtn" type="button" title="查看曲目详情">
+        <div class="player-art">
+          <img
+            id="playerCover"
+            alt="播放封面"
+            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23202026'/%3E%3Ctext x='50' y='59' text-anchor='middle' fill='%23fa243c' font-size='32' font-family='sans-serif'%3E♪%3C/text%3E%3C/svg%3E"
+          />
         </div>
         <div class="player-meta">
-          <div class="player-title-row">
-            <span class="player-title" id="playerTitle">点击任意歌曲开始 30s 官方试听</span>
-            <span class="preview-pill" id="playerPreviewBadge" hidden>30s 官方试听</span>
-          </div>
-          <div class="player-artist" id="playerArtist">TOKYO VINYL DAILY · 空格键播放 / 暂停</div>
+          <div class="player-title" id="playerTitle">选择歌曲试听</div>
+          <div class="player-artist" id="playerArtist">Apple Music 30s 预览</div>
         </div>
-      </div>
+      </button>
 
       <div class="player-controls">
         <div class="player-buttons">
@@ -200,33 +171,41 @@
       </div>
 
       <div class="player-extra">
+        <button class="ctrl-btn" id="btnPlayerFav" type="button" title="收藏">♡</button>
         <div class="volume-wrap">
           <span class="vol-icon">♪</span>
           <input type="range" id="volumeBar" class="volume-bar" min="0" max="1" step="0.02" value="0.85" aria-label="音量" />
         </div>
-        <button class="ctrl-btn" id="btnPlayerFav" type="button" title="收藏当前歌曲">♡</button>
         <div class="player-ext-links" id="playerExtLinks"></div>
       </div>
     </div>
     <audio id="audioEl" preload="none"></audio>
   </aside>
 
-  <!-- 往期归档日历抽屉 -->
+  <!-- 曲目详情弹窗（点击封面空白 / 详情按钮 / 播放器封面展开） -->
+  <div class="modal-backdrop" id="detailBackdrop" hidden>
+    <div class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <button class="btn-close modal-close-float" id="btnCloseDetail" type="button" aria-label="关闭">✕</button>
+      <div class="detail-bg-blur" id="detailBgBlur" aria-hidden="true"></div>
+      <div class="detail-body" id="detailBody"></div>
+    </div>
+  </div>
+
+  <!-- 往期归档抽屉 -->
   <div class="drawer-backdrop" id="archiveBackdrop" hidden></div>
-  <aside class="drawer" id="archiveDrawer" aria-label="往期日推归档" hidden>
+  <aside class="drawer" id="archiveDrawer" aria-label="往期日历" hidden>
     <div class="drawer-head">
       <div>
-        <h2>往期日推归档</h2>
-        <p>回溯历期东京唱片店推荐，或按日期生成全新一期</p>
+        <h2>往期日历</h2>
+        <p id="archiveSubtitle">每日 08:00 自动更新</p>
       </div>
       <button class="btn-close" id="btnCloseArchive" type="button">✕</button>
     </div>
 
     <div class="archive-picker-card">
-      <label for="archiveDateInput">跳转到任意日期（未生成将实时聚合）</label>
       <div class="archive-picker-row">
-        <input type="date" id="archiveDateInput" class="date-input" />
-        <button class="btn-accent" id="btnJumpDate" type="button">打开该日歌单</button>
+        <input type="date" id="archiveDateInput" class="date-input" aria-label="选择日期" />
+        <button class="btn-accent" id="btnJumpDate" type="button">前往</button>
       </div>
     </div>
 
@@ -238,18 +217,18 @@
     <div class="modal-card modal-poster">
       <div class="modal-head">
         <div>
-          <h2>今日歌单分享海报</h2>
-          <p>高清 1080×1680 日系黑胶杂志卡片，适合保存分享至小红书 / 朋友圈</p>
+          <h2>分享海报</h2>
+          <p>1080×1680 高清 PNG</p>
         </div>
         <button class="btn-close" id="btnClosePoster" type="button">✕</button>
       </div>
 
       <div class="poster-toolbar">
         <div class="poster-theme-switch">
-          <button class="chip active" data-poster-theme="dark" type="button">深夜黑金 Dark Vinyl</button>
-          <button class="chip" data-poster-theme="sunset" type="button">80s 落日霓虹 City Pop</button>
+          <button class="chip active" data-poster-theme="dark" type="button">深邃暗夜</button>
+          <button class="chip" data-poster-theme="sunset" type="button">落日霓虹</button>
         </div>
-        <button class="btn-accent" id="btnDownloadPoster" type="button">⇩ 下载高清 PNG 海报</button>
+        <button class="btn-accent" id="btnDownloadPoster" type="button">⇩ 下载 PNG</button>
       </div>
 
       <div class="poster-stage">
@@ -258,21 +237,21 @@
     </div>
   </div>
 
-  <!-- 导出与复制歌单模态框 -->
+  <!-- 导出歌单模态框 -->
   <div class="modal-backdrop" id="exportBackdrop" hidden>
     <div class="modal-card modal-export">
       <div class="modal-head">
         <div>
-          <h2>导出与导入歌单</h2>
-          <p>复制标准文本可一键导入网易云、QQ 音乐、Apple Music 歌单迁移工具</p>
+          <h2>导出歌单</h2>
+          <p>支持直接粘贴至歌单迁移工具</p>
         </div>
         <button class="btn-close" id="btnCloseExport" type="button">✕</button>
       </div>
       <textarea id="exportPreview" class="export-textarea" readonly></textarea>
       <div class="export-actions">
-        <button class="btn-accent" id="btnCopyPlain" type="button">复制「歌名 - 艺人」文本</button>
-        <button class="btn-ghost" id="btnCopyMarkdown" type="button">复制详细乐评清单</button>
-        <button class="btn-ghost" id="btnDownloadCsv" type="button">下载 CSV 表格</button>
+        <button class="btn-accent" id="btnCopyPlain" type="button">复制歌单</button>
+        <button class="btn-ghost" id="btnCopyMarkdown" type="button">复制乐评版</button>
+        <button class="btn-ghost" id="btnDownloadCsv" type="button">下载 CSV</button>
       </div>
     </div>
   </div>
