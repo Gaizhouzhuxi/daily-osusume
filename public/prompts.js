@@ -241,16 +241,53 @@
       "&media=music&entity=song&limit=" +
       (limit || 24);
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
     try {
       const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
       if (!res.ok) throw new Error("HTTP " + res.status);
       return await res.json();
     } catch {
-      return await fetchJsonp(url, 6000);
+      return await fetchJsonp(url, 3500);
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  function scoreCatalogTrack(track, plan) {
+    const rawLow = plan.raw.toLowerCase();
+    const titleArtist = `${track.title || ""} ${track.artist || ""}`.toLowerCase();
+    const tagsStr = [
+      track.genre_label || track.genre || "",
+      track.album || "",
+      track.anime_title || "",
+      (track.tags || []).join(" "),
+      (track.moods || []).join(" "),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    let score = 0;
+    if (titleArtist.includes(rawLow)) score += 100;
+    if (tagsStr.includes(rawLow)) score += 75;
+
+    // 拆解中文/英文词根匹配（兼容复合词条如「深夜 爵士」「粤语 老歌」）
+    const tokens = rawLow
+      .replace(/[，,、；;\/|+]+/g, " ")
+      .split(/\s+/)
+      .filter((s) => s.length >= 2);
+    tokens.forEach((tk) => {
+      if (titleArtist.includes(tk)) score += 55;
+      if (tagsStr.includes(tk)) score += 40;
+    });
+
+    // 命中展开后的代表查询词
+    plan.queries.forEach((q) => {
+      const tl = q.term.toLowerCase();
+      if (titleArtist.includes(tl)) score += 65;
+      else if (tagsStr.includes(tl)) score += 35;
+    });
+
+    return score;
   }
 
   function shuffle(arr) {
@@ -262,13 +299,14 @@
     return out;
   }
 
-  async function recommendByPrompts(activePrompts, _localPool, options) {
+  async function recommendByPrompts(activePrompts, localPool, options) {
     const saltShuffle = Boolean(options && options.shuffle);
     const cleaned = (activePrompts || []).map((p) => String(p || "").trim()).filter(Boolean);
     if (!cleaned.length) {
-      return { tracks: [], matchedPrompts: [], sourceCount: 0 };
+      return { tracks: [], matchedPrompts: [], sourceCount: 0, usedCatalogFallback: false };
     }
 
+    const catalogPool = Array.isArray(localPool) ? localPool : [];
     const plans = cleaned.map(buildSearchPlan);
     const perPromptBuckets = [];
     let totalNetworkOk = 0;
@@ -328,8 +366,8 @@
         }
       });
 
-      // 第二轮宽泛拆词兜底：如果生僻词条第一轮命中少于 5 首，自动拆词补搜
-      if (bucketMap.size < 5) {
+      // 第二轮宽泛拆词兜底：如果实时网通但结果少于 5 首，自动拆词补搜
+      if (bucketMap.size < 5 && totalNetworkOk > 0) {
         const fbQueries = buildFallbackQueries(plan.raw);
         if (fbQueries.length) {
           totalNetworkAttempted += fbQueries.length;
@@ -342,6 +380,44 @@
               const country = (fbQueries[qIdx] && fbQueries[qIdx].country) || "us";
               ingestResults(bucketMap, res.value.results, country, plan.raw);
             }
+          });
+        }
+      }
+
+      // 第三层同源全网大曲库兜底/补全（手机端直连海外 Apple 超时时 100% 秒出结果）
+      if (catalogPool.length > 0) {
+        const scored = catalogPool
+          .map((t) => ({ track: t, score: scoreCatalogTrack(t, plan) }))
+          .filter((x) => x.score >= 30)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 36);
+        scored.forEach(({ track }) => {
+          const key = track.track_key || makeTrackKey(track.title, track.artist);
+          if (!key || bucketMap.has(key)) return;
+          bucketMap.set(key, {
+            ...track,
+            matched_prompt: plan.raw,
+          });
+        });
+
+        // 若因生僻自由词条+离线兜底仍为空，按语种从同源大曲库挑最贴近的精选，避免 0 首空白
+        if (bucketMap.size === 0) {
+          const preferTags = KANA_RE.test(plan.raw)
+            ? ["City Pop", "日系动漫 OST", "日系"]
+            : CJK_RE.test(plan.raw)
+            ? ["华语流行", "港乐经典", "独立 / 民谣"]
+            : ["欧美流行", "R&B / Soul", "摇滚 Rock", "爵士 Jazz"];
+          const loose = shuffle(
+            catalogPool.filter((t) =>
+              preferTags.some((pt) =>
+                `${t.genre_label || t.genre || ""} ${(t.tags || []).join(" ")}`.includes(pt)
+              )
+            )
+          ).slice(0, 20);
+          loose.forEach((track) => {
+            const key = track.track_key || makeTrackKey(track.title, track.artist);
+            if (!key || bucketMap.has(key)) return;
+            bucketMap.set(key, { ...track, matched_prompt: plan.raw });
           });
         }
       }
@@ -402,6 +478,7 @@
       matchedPrompts: cleaned,
       sourceCount: perPromptBuckets.reduce((acc, b) => acc + b.length, 0),
       networkFailed: totalNetworkAttempted > 0 && totalNetworkOk === 0,
+      usedCatalogFallback: totalNetworkAttempted > 0 && totalNetworkOk === 0 && finalTracks.length > 0,
     };
   }
 

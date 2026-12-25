@@ -23,6 +23,8 @@
     staticMode: false,
     meta: null,
     pool: [],
+    globalCatalog: [],
+    catalogPromise: null,
     today: "",
     currentDate: "",
     playlist: null,
@@ -289,6 +291,15 @@
     els.refreshLabel.textContent = "换一批";
 
     renderStaticChips();
+
+    // 静默预加载同源全网 14 大曲风静态曲库（确保国内手机直连 0 超时）
+    state.catalogPromise = staticJsonFetch("./static-data/global-catalog.json")
+      .then((d) => {
+        state.globalCatalog = d.tracks || [];
+      })
+      .catch(() => {
+        state.globalCatalog = [];
+      });
 
     if (state.staticMode) {
       els.archiveCount.textContent = String(state.archives.length);
@@ -583,11 +594,14 @@
     state.customLoading = true;
     setLoadingState(true, `正在全网根据「${active.join(" / ")}」定制 30 首…`);
     try {
-      const localPool =
-        state.pool && state.pool.length
-          ? state.pool
-          : (state.playlist && state.playlist.tracks) || [];
-      const res = await window.TVD_PROMPTS.recommendByPrompts(active, localPool, {
+      if (state.catalogPromise) {
+        await state.catalogPromise;
+      }
+      const combinedPool = []
+        .concat(state.globalCatalog || [])
+        .concat(state.pool || [])
+        .concat((state.playlist && state.playlist.tracks) || []);
+      const res = await window.TVD_PROMPTS.recommendByPrompts(active, combinedPool, {
         shuffle: Boolean(shuffleMode),
       });
       if (reqId !== state.customReqSeq) return;
@@ -595,9 +609,13 @@
       renderHero();
       renderTracks();
       if (state.customTracks.length > 0) {
-        showToast(`已为你全网定制 ${state.customTracks.length} 首推荐`);
+        if (res.usedCatalogFallback) {
+          showToast(`直连海外曲库较慢，已从全网内置曲库为你精选 ${state.customTracks.length} 首`);
+        } else {
+          showToast(`已为你全网定制 ${state.customTracks.length} 首推荐`);
+        }
       } else if (res.networkFailed) {
-        showToast("连接 Apple 全网曲库超时，请检查网络后重试");
+        showToast("连接海外曲库超时，请稍后重试");
       } else {
         showToast("全网未找到匹配曲目，试试更简短的词条");
       }
