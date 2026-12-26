@@ -1,5 +1,5 @@
 {
-  "today": "2026-12-25",
+  "today": "2026-12-26",
   "genres": [
     {
       "id": "citypop",
@@ -68,6 +68,15 @@
   ],
   "refresh_schedule": "08:00",
   "archives": [
+    {
+      "date": "2026-12-26",
+      "title": "代官山唱片店今日推荐",
+      "subtitle": "Daikanyama Listening Bar Picks",
+      "updated_at": "2026-12-26T11:52:36+08:00",
+      "ai_powered": false,
+      "track_count": 30,
+      "lead_cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/83/9c/45/839c451c-4a4c-45f1-2bc8-1f5e41800434/4560427466828.jpg/600x600bb.jpg"
+    },
     {
       "date": "2026-12-25",
       "title": "东京雨夜与微醺留声机",
